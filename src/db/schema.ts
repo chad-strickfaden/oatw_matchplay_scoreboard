@@ -1,4 +1,4 @@
-import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /** All timestamps are UTC, stored as ISO-8601 strings. Display in America/New_York. */
 
@@ -46,3 +46,147 @@ export const reignHolders = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.reignId, t.username] })],
 );
+
+// ---------------------------------------------------------------------------
+// Challenges and matches
+// ---------------------------------------------------------------------------
+
+/**
+ * A challenge posted on the Discourse board. No post, no points: ranked matches
+ * hang off a challenge, and every challenge stores its post URL.
+ * Status: open | accepted | declined | expired | withdrawn | played
+ */
+export const challenges = sqliteTable(
+  "challenges",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    discourseUrl: text("discourse_url").notNull(),
+    /** Deadlines start from the post time. */
+    postedAt: text("posted_at").notNull(),
+    /** singles | tag | dual */
+    format: text("format").notNull(),
+    /** Belt on the line, if any. */
+    beltId: text("belt_id").references(() => belts.id),
+    status: text("status").notNull().default("open"),
+    respondedAt: text("responded_at"),
+    /** A forced challenge must be played by this time. */
+    forced: integer("forced", { mode: "boolean" }).notNull().default(false),
+    deadlineAt: text("deadline_at"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => players.username),
+  },
+  (t) => [uniqueIndex("challenges_discourse_url").on(t.discourseUrl)],
+);
+
+/** side 0 is the challenging side, side 1 the challenged. */
+export const challengePlayers = sqliteTable(
+  "challenge_players",
+  {
+    challengeId: integer("challenge_id")
+      .notNull()
+      .references(() => challenges.id),
+    username: text("username")
+      .notNull()
+      .references(() => players.username),
+    side: integer("side").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.challengeId, t.username] })],
+);
+
+/**
+ * A played match. Points post only once every player has confirmed (or the
+ * Commissioner force-confirms). Voided matches never count.
+ */
+export const matches = sqliteTable("matches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  challengeId: integer("challenge_id").references(() => challenges.id),
+  /** singles | tag | dual */
+  format: text("format").notNull(),
+  /** Belt on the line, if any. */
+  beltId: text("belt_id").references(() => belts.id),
+  course: text("course"),
+  playedAt: text("played_at").notNull(),
+  /** side0 | side1 | halved */
+  result: text("result").notNull(),
+  /** For example "2&1" or "1 up". */
+  margin: text("margin"),
+  /** forfeit | missed_defense */
+  forfeit: text("forfeit"),
+  /** Required for title matches. Path or URL of the uploaded photo. */
+  scorecardPath: text("scorecard_path"),
+  reportedBy: text("reported_by")
+    .notNull()
+    .references(() => players.username),
+  reportedAt: text("reported_at").notNull(),
+  /** Set when every player has confirmed, or on force-confirm. Null = scores nothing. */
+  confirmedAt: text("confirmed_at"),
+  forceConfirmedBy: text("force_confirmed_by"),
+  voidedAt: text("voided_at"),
+  voidedBy: text("voided_by"),
+  voidReason: text("void_reason"),
+});
+
+export const matchPlayers = sqliteTable(
+  "match_players",
+  {
+    matchId: integer("match_id")
+      .notNull()
+      .references(() => matches.id),
+    username: text("username")
+      .notNull()
+      .references(() => players.username),
+    side: integer("side").notNull(),
+    /** This player's own confirmation of the result. */
+    confirmedAt: text("confirmed_at"),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.username] })],
+);
+
+/** A belt given up voluntarily. Counts as a title loss for the holders. */
+export const vacates = sqliteTable("vacates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: text("at").notNull(),
+  beltId: text("belt_id")
+    .notNull()
+    .references(() => belts.id),
+  reason: text("reason"),
+});
+
+export const vacatePlayers = sqliteTable(
+  "vacate_players",
+  {
+    vacateId: integer("vacate_id")
+      .notNull()
+      .references(() => vacates.id),
+    username: text("username")
+      .notNull()
+      .references(() => players.username),
+  },
+  (t) => [primaryKey({ columns: [t.vacateId, t.username] })],
+);
+
+/** Daily ranking snapshots. Upset bonuses and the anti-tanking rule read these back. */
+export const rankSnapshots = sqliteTable(
+  "rank_snapshots",
+  {
+    takenAt: text("taken_at").notNull(),
+    username: text("username")
+      .notNull()
+      .references(() => players.username),
+    rank: integer("rank").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.takenAt, t.username] })],
+);
+
+/** Every Commissioner action (void, edit, force-confirm, ...) is logged here. */
+export const auditLog = sqliteTable("audit_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: text("at").notNull(),
+  actor: text("actor").notNull(),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  /** JSON: reason, before/after values. */
+  detail: text("detail"),
+});

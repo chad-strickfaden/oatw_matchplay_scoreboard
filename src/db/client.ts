@@ -27,3 +27,7 @@ export function getDb(): Db {
   }
   return g.__oatwDb;
 }
+
+/** A transaction handle, for helpers that run inside db.transaction. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type DbLike = Db | Tx;

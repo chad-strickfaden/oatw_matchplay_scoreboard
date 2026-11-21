@@ -1,0 +1,314 @@
+import { and, eq } from "drizzle-orm";
+import type { BeltId } from "@/config/rules";
+import { COMMISSIONER } from "@/config/people";
+import type { Format } from "@/engine/types";
+import type { Db, DbLike } from "./client";
+import {
+  auditLog,
+  challengePlayers,
+  challenges,
+  matchPlayers,
+  matches,
+  players,
+  vacatePlayers,
+  vacates,
+} from "./schema";
+
+/** A rule was broken (bad input, wrong state, not allowed). Safe to show to the user. */
+export class RuleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RuleError";
+  }
+}
+
+export type MatchResult = "side0" | "side1" | "halved";
+export type ChallengeStatus = "open" | "accepted" | "declined" | "expired" | "withdrawn" | "played";
+
+const teamSize: Record<Format, number> = { singles: 1, tag: 2, dual: 2 };
+
+function checkSides(db: Db, format: Format, side0: string[], side1: string[]) {
+  const size = teamSize[format];
+  if (!size) throw new RuleError(`Unknown format "${format}"`);
+  if (side0.length !== size || side1.length !== size) {
+    throw new RuleError(`${format} needs ${size} player(s) per side`);
+  }
+  const all = [...side0, ...side1];
+  if (new Set(all).size !== all.length) throw new RuleError("A player can only appear once");
+  for (const u of all) {
+    if (!db.select().from(players).where(eq(players.username, u)).get()) {
+      throw new RuleError(`Unknown player @${u}`);
+    }
+  }
+}
+
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+
+const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString());
+
+// ---------------------------------------------------------------------------
+// Challenges
+// ---------------------------------------------------------------------------
+
+export interface NewChallenge {
+  /** The Discourse post. No post, no points. */
+  discourseUrl: string;
+  postedAt: string;
+  format: Format;
+  beltId?: BeltId;
+  /** side0 is the challenging side and must include whoever posted it. */
+  side0: string[];
+  side1: string[];
+  createdBy: string;
+  forced?: boolean;
+  deadlineAt?: string;
+}
+
+export function createChallenge(db: Db, c: NewChallenge): number {
+  try {
+    const url = new URL(c.discourseUrl);
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
+  } catch {
+    throw new RuleError("A challenge needs the URL of its Discourse post");
+  }
+  checkSides(db, c.format, c.side0, c.side1);
+  if (!c.side0.includes(c.createdBy)) throw new RuleError("Only the challenging side can post a challenge");
+  if (c.forced && !c.deadlineAt) throw new RuleError("A forced challenge needs a deadline");
+
+  return db.transaction((tx) => {
+    if (tx.select().from(challenges).where(eq(challenges.discourseUrl, c.discourseUrl)).get()) {
+      throw new RuleError("That Discourse post is already a challenge");
+    }
+    const row = tx
+      .insert(challenges)
+      .values({
+        discourseUrl: c.discourseUrl, postedAt: c.postedAt, format: c.format,
+        beltId: c.beltId ?? null, forced: c.forced ?? false, deadlineAt: c.deadlineAt ?? null,
+        createdBy: c.createdBy,
+      })
+      .returning({ id: challenges.id })
+      .get();
+    c.side0.forEach((u) => tx.insert(challengePlayers).values({ challengeId: row.id, username: u, side: 0 }).run());
+    c.side1.forEach((u) => tx.insert(challengePlayers).values({ challengeId: row.id, username: u, side: 1 }).run());
+    return row.id;
+  });
+}
+
+/** The challenged side accepts or declines. Only an open challenge can be answered. */
+export function respondToChallenge(
+  db: Db,
+  args: { challengeId: number; by: string; response: "accepted" | "declined"; now: Date | string },
+) {
+  db.transaction((tx) => {
+    const ch = tx.select().from(challenges).where(eq(challenges.id, args.challengeId)).get();
+    if (!ch) throw new RuleError("No such challenge");
+    if (ch.status !== "open") throw new RuleError(`Challenge is already ${ch.status}`);
+    const challenged = tx
+      .select()
+      .from(challengePlayers)
+      .where(and(eq(challengePlayers.challengeId, ch.id), eq(challengePlayers.side, 1)))
+      .all()
+      .map((r) => r.username);
+    if (!challenged.includes(args.by)) throw new RuleError("Only the challenged side can respond");
+    tx.update(challenges)
+      .set({ status: args.response, respondedAt: iso(args.now) })
+      .where(eq(challenges.id, ch.id))
+      .run();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Reporting and confirming results
+// ---------------------------------------------------------------------------
+
+export interface NewMatch {
+  /** Required for points. Only Commissioner-entered missed defenses may omit it. */
+  challengeId?: number;
+  format: Format;
+  beltId?: BeltId;
+  course?: string;
+  playedAt: string;
+  result: MatchResult;
+  margin?: string;
+  forfeit?: "forfeit" | "missed_defense";
+  /** Required when a belt is on the line (unless it ended by forfeit). */
+  scorecardPath?: string;
+  side0: string[];
+  side1: string[];
+  reportedBy: string;
+  now: Date | string;
+}
+
+/** Reports a result. The reporter's own confirmation is recorded; the rest must confirm. */
+export function reportMatch(db: Db, m: NewMatch): number {
+  checkSides(db, m.format, m.side0, m.side1);
+  const isCommissioner = m.reportedBy === COMMISSIONER;
+  if (![...m.side0, ...m.side1].includes(m.reportedBy) && !isCommissioner) {
+    throw new RuleError("Only a player in the match can report it");
+  }
+  if (m.forfeit === "missed_defense") {
+    if (!isCommissioner) throw new RuleError("Only the Commissioner can record a missed defense");
+    if (!m.beltId) throw new RuleError("A missed defense is for a belt");
+  } else if (m.challengeId === undefined) {
+    throw new RuleError("Every ranked match needs its Discourse challenge. No post, no points");
+  }
+  if (m.beltId && !m.forfeit && !m.scorecardPath) {
+    throw new RuleError("Title matches need a scorecard photo");
+  }
+  if (m.beltId && m.beltId.startsWith("tag") && m.format !== "tag") {
+    throw new RuleError("Tag belts are won in tag matches");
+  }
+
+  return db.transaction((tx) => {
+    if (m.challengeId !== undefined) {
+      const ch = tx.select().from(challenges).where(eq(challenges.id, m.challengeId)).get();
+      if (!ch) throw new RuleError("No such challenge");
+      if (ch.status !== "accepted") throw new RuleError(`Challenge is ${ch.status}, not accepted`);
+      if (ch.format !== m.format) throw new RuleError("Match format does not match the challenge");
+      if ((ch.beltId ?? undefined) !== m.beltId) throw new RuleError("Belt does not match the challenge");
+      const rows = tx.select().from(challengePlayers).where(eq(challengePlayers.challengeId, ch.id)).all();
+      const side = (n: number) => rows.filter((r) => r.side === n).map((r) => r.username);
+      if (!sameSet(side(0), m.side0) || !sameSet(side(1), m.side1)) {
+        throw new RuleError("Players do not match the challenge");
+      }
+      tx.update(challenges).set({ status: "played" }).where(eq(challenges.id, ch.id)).run();
+    }
+
+    const now = iso(m.now);
+    const row = tx
+      .insert(matches)
+      .values({
+        challengeId: m.challengeId ?? null, format: m.format, beltId: m.beltId ?? null,
+        course: m.course ?? null, playedAt: m.playedAt, result: m.result, margin: m.margin ?? null,
+        forfeit: m.forfeit ?? null, scorecardPath: m.scorecardPath ?? null,
+        reportedBy: m.reportedBy, reportedAt: now,
+      })
+      .returning({ id: matches.id })
+      .get();
+    const add = (u: string, side: number) =>
+      tx
+        .insert(matchPlayers)
+        .values({ matchId: row.id, username: u, side, confirmedAt: u === m.reportedBy ? now : null })
+        .run();
+    m.side0.forEach((u) => add(u, 0));
+    m.side1.forEach((u) => add(u, 1));
+
+    // A Commissioner-entered missed defense has no one to confirm it.
+    if (m.forfeit === "missed_defense") {
+      tx.update(matches).set({ confirmedAt: now, forceConfirmedBy: m.reportedBy }).where(eq(matches.id, row.id)).run();
+      tx.insert(auditLog).values({
+        at: now, actor: m.reportedBy, action: "record_missed_defense", targetType: "match",
+        targetId: String(row.id), detail: JSON.stringify({ belt: m.beltId }),
+      }).run();
+    } else {
+      settleConfirmation(tx, row.id, now);
+    }
+    return row.id;
+  });
+}
+
+/** Marks the match confirmed once every player has confirmed. */
+function settleConfirmation(db: DbLike, matchId: number, now: string) {
+  const rows = db.select().from(matchPlayers).where(eq(matchPlayers.matchId, matchId)).all();
+  if (rows.every((r) => r.confirmedAt)) {
+    db.update(matches).set({ confirmedAt: now }).where(eq(matches.id, matchId)).run();
+  }
+}
+
+export function confirmMatch(db: Db, args: { matchId: number; by: string; now: Date | string }) {
+  db.transaction((tx) => {
+    const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
+    if (!m) throw new RuleError("No such match");
+    if (m.voidedAt) throw new RuleError("Match was voided");
+    const mine = tx
+      .select()
+      .from(matchPlayers)
+      .where(and(eq(matchPlayers.matchId, m.id), eq(matchPlayers.username, args.by)))
+      .get();
+    if (!mine) throw new RuleError("Only a player in the match can confirm it");
+    if (mine.confirmedAt) throw new RuleError("You already confirmed this result");
+    const now = iso(args.now);
+    tx.update(matchPlayers)
+      .set({ confirmedAt: now })
+      .where(and(eq(matchPlayers.matchId, m.id), eq(matchPlayers.username, args.by)))
+      .run();
+    settleConfirmation(tx, m.id, now);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Commissioner actions (all audit-logged)
+// ---------------------------------------------------------------------------
+
+function requireCommissioner(actor: string) {
+  if (actor !== COMMISSIONER) throw new RuleError("Only the Commissioner can do that");
+}
+
+function audit(db: DbLike, a: { at: string; actor: string; action: string; targetType: string; targetId: number; detail: unknown }) {
+  db.insert(auditLog)
+    .values({ at: a.at, actor: a.actor, action: a.action, targetType: a.targetType, targetId: String(a.targetId), detail: JSON.stringify(a.detail) })
+    .run();
+}
+
+export function voidMatch(db: Db, args: { matchId: number; actor: string; reason: string; now: Date | string }) {
+  requireCommissioner(args.actor);
+  if (!args.reason.trim()) throw new RuleError("A void needs a reason");
+  db.transaction((tx) => {
+    const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
+    if (!m) throw new RuleError("No such match");
+    if (m.voidedAt) throw new RuleError("Match is already voided");
+    const now = iso(args.now);
+    tx.update(matches).set({ voidedAt: now, voidedBy: args.actor, voidReason: args.reason }).where(eq(matches.id, m.id)).run();
+    audit(tx, { at: now, actor: args.actor, action: "void_match", targetType: "match", targetId: m.id, detail: { reason: args.reason } });
+  });
+}
+
+export function forceConfirmMatch(db: Db, args: { matchId: number; actor: string; reason: string; now: Date | string }) {
+  requireCommissioner(args.actor);
+  db.transaction((tx) => {
+    const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
+    if (!m) throw new RuleError("No such match");
+    if (m.voidedAt) throw new RuleError("Match was voided");
+    if (m.confirmedAt) throw new RuleError("Match is already confirmed");
+    const now = iso(args.now);
+    tx.update(matches).set({ confirmedAt: now, forceConfirmedBy: args.actor }).where(eq(matches.id, m.id)).run();
+    audit(tx, { at: now, actor: args.actor, action: "force_confirm_match", targetType: "match", targetId: m.id, detail: { reason: args.reason } });
+  });
+}
+
+export interface MatchEdit {
+  result?: MatchResult;
+  margin?: string | null;
+  playedAt?: string;
+  course?: string | null;
+}
+
+/** Edits a result. The log keeps the before and after values. */
+export function editMatch(db: Db, args: { matchId: number; actor: string; reason: string; changes: MatchEdit; now: Date | string }) {
+  requireCommissioner(args.actor);
+  db.transaction((tx) => {
+    const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
+    if (!m) throw new RuleError("No such match");
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(args.changes)) {
+      if (v === undefined) continue;
+      before[k] = m[k as keyof typeof m];
+      after[k] = v;
+    }
+    if (!Object.keys(after).length) throw new RuleError("Nothing to change");
+    tx.update(matches).set(args.changes).where(eq(matches.id, m.id)).run();
+    audit(tx, { at: iso(args.now), actor: args.actor, action: "edit_match", targetType: "match", targetId: m.id, detail: { reason: args.reason, before, after } });
+  });
+}
+
+export function recordVacate(db: Db, args: { belt: BeltId; players: string[]; actor: string; reason?: string; at: string }): number {
+  requireCommissioner(args.actor);
+  return db.transaction((tx) => {
+    const row = tx.insert(vacates).values({ at: args.at, beltId: args.belt, reason: args.reason ?? null }).returning({ id: vacates.id }).get();
+    args.players.forEach((u) => tx.insert(vacatePlayers).values({ vacateId: row.id, username: u }).run());
+    audit(tx, { at: args.at, actor: args.actor, action: "record_vacate", targetType: "vacate", targetId: row.id, detail: { belt: args.belt, players: args.players } });
+    return row.id;
+  });
+}
