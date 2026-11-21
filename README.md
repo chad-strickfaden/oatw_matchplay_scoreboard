@@ -32,6 +32,25 @@ per-match breakdown, belt holders and data warnings. Nothing is stored as a runn
   listed in `rules.CHANGELOG.md` (v2) for the Commissioner to confirm.
 - Not built yet: Fatal 3-way, Rumble, team (tag) standings, the dormant "cut" option, contender selection.
 
+## Login (DiscourseConnect)
+
+Players sign in with their OATW Discourse account; the app never sees a password.
+`OATW_AUTH` picks the mode (see `.env.example`):
+
+- `off` (default): no app login. Use it while authentik is the only gate.
+- `fake`: a local fake Discourse at `/dev/discourse` that speaks the real signed protocol.
+  Run `OATW_AUTH=fake npm run dev`, then pick a user (including an "outsider" who is not in
+  the group). Refused when `NODE_ENV=production`.
+- `discourse`: the real thing. Needs `OATW_BASE_URL`, `OATW_SESSION_SECRET` (32+ chars),
+  `DISCOURSE_URL`, `DISCOURSE_SSO_SECRET` and `DISCOURSE_API_KEY`. The board's admin must enable
+  the DiscourseConnect provider, register this site's URL and secret, and create a read-only
+  API key that can list the `OhioAgainstTheWorld` group.
+
+Flow: `/login` sends the visitor to the board with a signed nonce; the board returns a signed
+identity to `/auth/callback`; we verify the signature and nonce, check group membership through
+the API, create the `players` row on first login, and set a signed 24 hour session cookie.
+Membership is re-checked at each sign-in, not on every request.
+
 ## Deploy (web01)
 
 Build the amd64 image in CI (`.github/workflows/image.yml`); web01 only pulls it.

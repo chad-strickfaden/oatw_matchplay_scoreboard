@@ -35,3 +35,7 @@ h1 { margin: 8px 0; font-size: clamp(3rem, 12vw, 6.5rem); line-height: .9; text-
 .defense { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--dim); display: flex; flex-direction: column; gap: 4px; }
 .defense strong { color: var(--ink); font-size: 1.6rem; }
 .defense.overdue strong { color: var(--red); }
+.whoami { display: flex; gap: 12px; align-items: center; justify-content: flex-end; color: var(--dim); font-size: .85rem; }
+.whoami form { margin: 0; }
+.whoami button { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.button { display: inline-block; margin-top: 16px; padding: 10px 20px; background: var(--gold); color: #000; font-weight: 800; border-radius: 4px; text-decoration: none; text-transform: uppercase; letter-spacing: .08em; }
