@@ -1,0 +1,27 @@
+# DRAFT Quadlet for web01. Untested. Review before copying into the
+# homelab repo's web_containers role.
+#
+# Notes:
+# - The image runs as uid 1000 (node). Make the host data dir writable by it.
+# - Caddy needs a reverse_proxy route to 127.0.0.1:3000 and a Cloudflare
+#   Tunnel hostname pointing at Caddy.
+# - HealthCmd is kept quote-free on purpose (Quadlet mangles quotes).
+[Unit]
+Description=OATW Belt Tracker
+After=network-online.target
+
+[Container]
+Image=ghcr.io/chad-strickfaden/oatw-belt-tracker:latest
+ContainerName=oatw
+PublishPort=127.0.0.1:3000:3000
+Volume=/var/lib/oatw:/data:Z
+EnvironmentFile=/etc/oatw/oatw.env
+HealthCmd=node /app/healthcheck.mjs
+HealthInterval=30s
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

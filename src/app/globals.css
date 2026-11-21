@@ -1,0 +1,37 @@
+:root {
+  --bg: #0b0b0d;
+  --panel: #16161a;
+  --ink: #f4f1ea;
+  --dim: #9a968c;
+  --gold: #f2b705;
+  --red: #e5322d;
+  --line: #2a2a31;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: radial-gradient(1200px 600px at 50% -200px, #2a1a1a 0%, var(--bg) 60%);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+.hero { text-align: center; padding: 32px 0 24px; }
+.kicker { margin: 0; letter-spacing: .35em; text-transform: uppercase; color: var(--gold); font-weight: 700; font-size: .8rem; }
+h1 { margin: 8px 0; font-size: clamp(3rem, 12vw, 6.5rem); line-height: .9; text-transform: uppercase; font-weight: 900; letter-spacing: -.02em; }
+.tag { margin: 0; color: var(--dim); font-style: italic; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 16px; }
+.belt { background: var(--panel); border: 2px solid var(--line); border-radius: 6px; padding: 20px; position: relative; }
+.belt-world { border-color: var(--gold); box-shadow: 0 0 0 4px #000, 0 0 40px #f2b70533; text-align: center; padding: 32px 20px; }
+.belt-vacant { opacity: .75; border-style: dashed; }
+.belt-name { margin: 0; text-transform: uppercase; letter-spacing: .2em; font-size: .85rem; color: var(--gold); }
+.holder { margin: 10px 0; font-size: clamp(1.4rem, 5vw, 2rem); font-weight: 800; overflow-wrap: anywhere; }
+.belt-world .holder { font-size: clamp(2rem, 8vw, 3.5rem); text-transform: uppercase; }
+.stats { display: flex; gap: 24px; margin: 12px 0; padding: 0; }
+.belt-world .stats { justify-content: center; }
+.stats div { display: flex; flex-direction: column; }
+.stats dt { color: var(--dim); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; }
+.stats dd { margin: 0; font-size: 1.8rem; font-weight: 800; }
+.meta { color: var(--dim); font-size: .85rem; margin: 6px 0 0; }
+.defense { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--dim); display: flex; flex-direction: column; gap: 4px; }
+.defense strong { color: var(--ink); font-size: 1.6rem; }
+.defense.overdue strong { color: var(--red); }
