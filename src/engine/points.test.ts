@@ -27,7 +27,7 @@ function run(
   matches: EngineMatch[],
   o: {
     config?: RulesConfig; asOf?: string | number; players?: PlayerInfo[];
-    holders?: BeltHolding[]; snaps?: RankSnapshot[]; vacates?: Vacate[];
+    holders?: BeltHolding[]; snaps?: RankSnapshot[]; vacates?: Vacate[]; since?: string;
   } = {},
 ): Standings {
   return computeStandings({
@@ -36,6 +36,7 @@ function run(
     players: o.players ?? [],
     matches,
     initialHolders: o.holders,
+    initialHoldersSince: o.since,
     rankSnapshots: o.snaps,
     vacates: o.vacates,
   });
@@ -457,5 +458,68 @@ describe("history handling", () => {
     const matches = [mk("1", 1, "a", "b"), mk("2", 50, "a", "c")];
     expect(pts(run(matches, { asOf: 10 }), "a")).toBe(3);
     expect(pts(run(matches, { asOf: 60 }), "a")).toBe(6);
+  });
+});
+
+describe("reign history", () => {
+  const holders: BeltHolding[] = [{ belt: "world", holders: ["champ"], note: "Starting champion" }];
+  const world = (s: Standings) => s.reigns.filter((r) => r.belt === "world");
+
+  it("starts the starting reign at the given time with its note", () => {
+    const s = run([], { holders, since: at(-3) });
+    expect(world(s)).toEqual([
+      { belt: "world", holders: ["champ"], startedAt: at(-3), endedAt: null, defenses: 0, wonHow: "starting", note: "Starting champion", lostHow: null },
+    ]);
+  });
+
+  it("counts wins and halved matches as defenses, but not non-title matches", () => {
+    const s = run(
+      [mk("1", 1, "champ", "a", "a", title("world")), // win
+       mk("2", 2, "champ", "b", "half", title("world")), // halved: retains
+       mk("3", 3, "champ", "c")], // not a title match
+      { holders },
+    );
+    expect(world(s)).toHaveLength(1);
+    expect(world(s)[0]?.defenses).toBe(2);
+    expect(world(s)[0]?.lastDefenseAt).toBe(at(2));
+    expect(run([mk("1", 2, "champ", "b", "half", title("world"))], {
+      holders, config: cfg({ halvedTitleCountsAsDefense: false }),
+    }).reigns[0]?.defenses).toBe(0);
+  });
+
+  it("a title change ends the old reign and starts a new one with the right links", () => {
+    const s = run(
+      [mk("1", 1, "champ", "a", "a", title("world")), mk("2", 5, "champ", "b", "b", title("world")),
+       mk("3", 9, "b", "c", "a", title("world"))],
+      { holders, since: at(0) },
+    );
+    expect(world(s)).toEqual([
+      { belt: "world", holders: ["champ"], startedAt: at(0), endedAt: at(5), defenses: 1, lastDefenseAt: at(1), wonHow: "starting", note: "Starting champion", lostHow: "match", lostMatchId: "2", lostTo: ["b"] },
+      { belt: "world", holders: ["b"], startedAt: at(5), endedAt: null, defenses: 1, lastDefenseAt: at(9), wonHow: "match", wonMatchId: "2", defeated: ["champ"], lostHow: null },
+    ]);
+    expect(s.holders.world).toEqual(["b"]);
+  });
+
+  it("a win for a challenger on a vacant belt starts a reign with nobody defeated; a halved match does not", () => {
+    const halved = run([mk("1", 1, "a", "b", "half", title("world"))]);
+    expect(halved.reigns).toEqual([]);
+    const won = run([mk("1", 1, "a", "b", "a", title("world"))]);
+    expect(won.reigns).toEqual([
+      { belt: "world", holders: ["a"], startedAt: at(1), endedAt: null, defenses: 0, wonHow: "match", wonMatchId: "1", defeated: [], lostHow: null },
+    ]);
+  });
+
+  it("a vacate ends the reign as vacated", () => {
+    const s = run([], { holders, since: at(0), vacates: [{ id: "v1", at: at(5), belt: "world", players: ["champ"] }] });
+    expect(world(s)[0]).toMatchObject({ endedAt: at(5), lostHow: "vacated" });
+    expect(world(s)[0]?.lostTo).toBeUndefined();
+  });
+
+  it("tag belts track both partners", () => {
+    const s = run(
+      [{ ...mk("1", 1, "a", "c", "b", title("tag_best_ball")), format: "tag", sides: [["a", "b"], ["c", "d"]] }],
+      { holders: [{ belt: "tag_best_ball", holders: ["a", "b"] }] },
+    );
+    expect(s.reigns.map((r) => [r.holders, r.endedAt === null])).toEqual([[["a", "b"], false], [["c", "d"], true]]);
   });
 });

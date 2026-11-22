@@ -21,6 +21,10 @@ export const belts = sqliteTable("belts", {
 });
 
 /** One row per reign. A reign with no endedAt is the current one. */
+/**
+ * NOTE: the belt board no longer reads this. Reigns are rebuilt by replaying confirmed matches
+ * (see Standings.reigns), so voids and edits can never leave them stale. Only the seed writes here.
+ */
 export const reigns = sqliteTable("reigns", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   beltId: text("belt_id")

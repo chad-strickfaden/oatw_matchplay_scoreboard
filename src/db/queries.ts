@@ -1,34 +1,35 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import { activeBelts, rules, type BeltId } from "@/config/rules";
 import { buildBeltCard, type BeltCard } from "@/domain/board";
 import { buildRankingsView, type RankingsView } from "@/domain/rankings";
 import type { Db } from "./client";
 import { getStandings } from "./engineData";
-import { belts, players, reignHolders, reigns } from "./schema";
+import { belts, players } from "./schema";
 
+/**
+ * The belt board. Holders, reign start and defenses come from replaying confirmed matches (the
+ * same replay the rankings use), so a confirmed, voided or edited result moves a belt on its own.
+ */
 export function getBoard(db: Db, now = new Date()): BeltCard[] {
   const active = new Set<string>(activeBelts());
   const allBelts = db.select().from(belts).orderBy(asc(belts.sortOrder)).all();
+  const standings = getStandings(db, { asOf: now.toISOString() });
+  const displayNames = new Map(db.select().from(players).all().map((p) => [p.username, p.displayName]));
 
   return allBelts
     .filter((b) => active.has(b.id))
     .map((b) => {
-      const reign = db
-        .select()
-        .from(reigns)
-        .where(and(eq(reigns.beltId, b.id), isNull(reigns.endedAt)))
-        .get();
-      const holders = reign
-        ? db
-            .select({ username: players.username, displayName: players.displayName })
-            .from(reignHolders)
-            .innerJoin(players, eq(players.username, reignHolders.username))
-            .where(eq(reignHolders.reignId, reign.id))
-            .all()
-        : [];
+      const reign = standings.reigns.find((r) => r.belt === b.id && r.endedAt === null);
       return buildBeltCard(
         { id: b.id as BeltId, name: b.name },
-        reign ? { startedAt: reign.startedAt, defenses: reign.defenses, holders } : null,
+        reign
+          ? {
+              startedAt: reign.startedAt,
+              defenses: reign.defenses,
+              lastDefenseAt: reign.lastDefenseAt,
+              holders: reign.holders.map((username) => ({ username, displayName: displayNames.get(username) ?? username })),
+            }
+          : null,
         now,
         rules,
       );

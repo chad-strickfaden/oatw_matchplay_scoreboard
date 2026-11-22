@@ -73,7 +73,9 @@ export function loadEngineInput(
     initialHolders: startingChampionOptions[config.startingChampions].map((c) => ({
       belt: c.beltId,
       holders: c.holders,
+      note: c.wonHow,
     })),
+    initialHoldersSince: config.startingChampionsSince,
     rankSnapshots: snapshots,
   };
 }

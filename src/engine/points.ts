@@ -14,6 +14,7 @@ import type {
   PointEntry,
   PointLine,
   RankSnapshot,
+  Reign,
   Standings,
   Vacate,
 } from "./types";
@@ -72,7 +73,26 @@ export function computeStandings(input: EngineInput): Standings {
 
   // ---- Replay state ------------------------------------------------------
   const holders = new Map<BeltId, string[]>();
-  for (const h of input.initialHolders ?? []) holders.set(h.belt, sorted(h.holders));
+  const reigns: Reign[] = [];
+  const live = new Map<BeltId, Reign>();
+  const startReign = (r: Omit<Reign, "endedAt" | "defenses" | "lostHow">) => {
+    const reign: Reign = { ...r, endedAt: null, defenses: 0, lostHow: null };
+    reigns.push(reign);
+    live.set(r.belt, reign);
+  };
+  const endReign = (belt: BeltId, endedAt: string, how: "match" | "vacated", matchId?: string, to?: string[]) => {
+    const reign = live.get(belt);
+    if (!reign) return;
+    Object.assign(reign, { endedAt, lostHow: how, ...(matchId ? { lostMatchId: matchId } : {}), ...(to ? { lostTo: to } : {}) });
+    live.delete(belt);
+  };
+  for (const h of input.initialHolders ?? []) {
+    holders.set(h.belt, sorted(h.holders));
+    startReign({
+      belt: h.belt, holders: sorted(h.holders), startedAt: input.initialHoldersSince ?? new Date(0).toISOString(),
+      wonHow: "starting", ...(h.note ? { note: h.note } : {}),
+    });
+  }
 
   const entries = new Map<string, Entry[]>();
   const resetSeq = new Map<string, number>();
@@ -98,6 +118,7 @@ export function computeStandings(input: EngineInput): Standings {
         warnings.push(`vacate ${v.id}: ${v.players.join("+")} do not hold ${v.belt}`);
       }
       holders.delete(v.belt);
+      endReign(v.belt, v.at, "vacated");
       if (resets.has(v.belt)) applyReset(v.players, seq, v.at);
       return;
     }
@@ -280,14 +301,29 @@ export function computeStandings(input: EngineInput): Standings {
       entry.total = lines.reduce((t, l) => t + l.points, 0);
     }
 
+    // A champ who keeps the belt has defended it.
+    if (
+      belt !== null && defenderSide !== null && !titleChange &&
+      (winnerSide !== null || config.halvedTitleCountsAsDefense)
+    ) {
+      const reign = live.get(belt);
+      if (reign) {
+        reign.defenses += 1;
+        reign.lastDefenseAt = m.playedAt;
+      }
+    }
+
     // Belt changes hands, and the loser(s) may reset.
     if (titleChange && belt !== null && winnerSide !== null) {
-      holders.set(belt, sorted(m.sides[winnerSide]));
+      const winners = sorted(m.sides[winnerSide]);
+      endReign(belt, m.playedAt, "match", m.id, winners);
+      startReign({ belt, holders: winners, startedAt: m.playedAt, wonHow: "match", wonMatchId: m.id, defeated: sorted(prevHolders) });
+      holders.set(belt, winners);
       if (resets.has(belt)) applyReset(prevHolders, seq, m.playedAt);
     }
   });
 
-  return buildStandings(input, config, asOfMs, regionOf, entries, resetSeq, resetAt, lastMatchMs, holders, warnings);
+  return buildStandings(input, config, asOfMs, regionOf, entries, resetSeq, resetAt, lastMatchMs, holders, reigns, warnings);
 }
 
 function bestOf(values: (number | undefined)[]): number | undefined {
@@ -305,6 +341,7 @@ function buildStandings(
   resetAt: Map<string, string>,
   lastMatchMs: Map<string, number>,
   holders: Map<BeltId, string[]>,
+  reigns: Reign[],
   warnings: string[],
 ): Standings {
   const { counting } = config;
@@ -401,6 +438,7 @@ function buildStandings(
     asOf: input.asOf,
     players: [...ranked, ...unranked],
     holders: Object.fromEntries(holders),
+    reigns,
     warnings,
   };
 }

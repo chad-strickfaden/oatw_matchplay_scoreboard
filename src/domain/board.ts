@@ -10,6 +10,8 @@ export interface Holder {
 export interface CurrentReign {
   startedAt: string;
   defenses: number;
+  /** When the latest successful defense was played. */
+  lastDefenseAt?: string;
   holders: Holder[];
 }
 
@@ -44,13 +46,14 @@ export function buildBeltCard(
   }
   const start = new Date(reign.startedAt).getTime();
   const daysHeld = Math.max(0, Math.floor((now.getTime() - start) / DAY_MS));
+  // The next defense is due a window after the last one (or after the reign began).
+  const windowStart = new Date(reign.lastDefenseAt ?? reign.startedAt).getTime();
 
   let defenseDueAt: string | null = null;
   let msUntilDue: number | null = null;
   if (belt.id === "world") {
-    // Window runs from the reign start. Defenses and weather extensions
-    // will move this once matches are recorded.
-    const due = start + config.worldDefense.windowDays * DAY_MS;
+    // Weather extensions are not tracked yet.
+    const due = windowStart + config.worldDefense.windowDays * DAY_MS;
     defenseDueAt = new Date(due).toISOString();
     msUntilDue = due - now.getTime();
   }

@@ -38,6 +38,30 @@ export interface PlayerInfo {
 export interface BeltHolding {
   belt: BeltId;
   holders: string[];
+  /** Shown as how the starting reign was won, for example "Banana Republic champion". */
+  note?: string;
+}
+
+/** One stretch of holding a belt, rebuilt by replaying match history. */
+export interface Reign {
+  belt: BeltId;
+  holders: string[];
+  startedAt: string;
+  /** Null while it is the current reign. */
+  endedAt: string | null;
+  /** Successful defenses (halved counts when config.halvedTitleCountsAsDefense). */
+  defenses: number;
+  /** When the latest successful defense was played. Absent until the first one. */
+  lastDefenseAt?: string;
+  wonHow: "starting" | "match";
+  /** Starting reigns only. */
+  note?: string;
+  wonMatchId?: string;
+  /** Who they beat for it. Empty when the belt was vacant. */
+  defeated?: string[];
+  lostHow: "match" | "vacated" | null;
+  lostMatchId?: string;
+  lostTo?: string[];
 }
 
 /** Rankings as they stood at a moment (stored daily). Rank 1 is best. */
@@ -55,6 +79,8 @@ export interface EngineInput {
   vacates?: Vacate[];
   /** Who holds each belt before the first match (the starting champions). */
   initialHolders?: BeltHolding[];
+  /** When the starting reigns begin (UTC ISO). */
+  initialHoldersSince?: string;
   rankSnapshots?: RankSnapshot[];
 }
 
@@ -115,6 +141,8 @@ export interface Standings {
   players: PlayerStanding[];
   /** Belt holders after replaying all history. */
   holders: Record<string, string[]>;
+  /** Every reign in order, oldest first. The current one has endedAt null. */
+  reigns: Reign[];
   /** Data problems found while replaying (for example a title match against the wrong holder). */
   warnings: string[];
 }
