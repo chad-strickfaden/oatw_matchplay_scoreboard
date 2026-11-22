@@ -78,3 +78,33 @@ tr.eligible { background: #f2b7050d; box-shadow: inset 3px 0 0 var(--gold); }
 .notes p { margin: 4px 0; }
 @media (max-width: 560px) { .hide-sm { display: none; } }
 .breakdown > .meta { margin: 0 0 10px; }
+
+/* Report a result */
+h2 { margin: 24px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+.panel { background: var(--panel); border: 2px solid var(--line); border-radius: 6px; padding: 16px 20px; margin: 16px 0; }
+.panel h3 { margin: 0 0 8px; }
+.notice { padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.notice.ok { border-color: #1f7a3a; }
+.notice.error { border-color: var(--red); }
+.pending { padding: 12px 0; border-top: 1px solid var(--line); }
+.pending:first-of-type { border-top: 0; }
+.pending p { margin: 4px 0; }
+.pending .button { margin-top: 8px; }
+.pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pick a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); text-decoration: none; }
+.pick a:hover { border-color: var(--gold); }
+.reportform { display: grid; gap: 16px; max-width: 28rem; }
+.reportform fieldset { border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; }
+.reportform legend { color: var(--dim); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; padding: 0 6px; }
+.choice { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
+.field { display: grid; gap: 6px; }
+.field > span { color: var(--dim); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; }
+.field em { text-transform: none; letter-spacing: 0; }
+.field input[type="text"], .field input[type="date"] { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: inherit; }
+.field input[type="file"] { color: var(--dim); }
+.field-error { margin: 0; color: var(--red); font-size: .85rem; }
+.field small { color: var(--dim); }
+.reportform .button { justify-self: start; margin-top: 0; border: 0; cursor: pointer; font: inherit; font-weight: 800; }
+.reportform .button:disabled { opacity: .6; cursor: wait; }
+.panel a:not(.button) { color: var(--gold); }
+.panel a:not(.button):visited { color: var(--gold); }
