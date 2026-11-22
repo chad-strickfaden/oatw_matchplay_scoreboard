@@ -131,6 +131,8 @@ export interface RulesConfig {
     monthlyLossCap: number;
     /** Upset bonus uses the winner's best rank within this many days before confirmation. */
     rankLookbackDays: number;
+    /** Declining this many posted challenges within the window means the next must be accepted. */
+    duckingLimit: { declines: number; windowDays: number };
   };
   rankings: {
     tiebreakers: Tiebreaker[];
@@ -143,7 +145,7 @@ export interface RulesConfig {
 }
 
 export const rules: RulesConfig = {
-  version: 3,
+  version: 4,
   beltPreset: "full",
   startingChampions: "banana_republic",
   // Poll closes Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30). Placeholder.
@@ -166,6 +168,7 @@ export const rules: RulesConfig = {
     repeatOpponent: { limit: 2, windowDays: 90 },
     monthlyLossCap: 4,
     rankLookbackDays: 60,
+    duckingLimit: { declines: 3, windowDays: 30 },
   },
   rankings: {
     tiebreakers: ["wins", "head_to_head", "most_recent_win"],

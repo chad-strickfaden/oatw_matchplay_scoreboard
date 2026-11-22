@@ -30,3 +30,12 @@ Every change to `src/config/rules.ts` gets a version bump and an entry here.
 ## v3
 
 - Added `secondaryEligibleRanks` (default ranks 2 to 10), used to highlight Secondary-eligible players on the rankings page.
+
+## v4
+
+- Added `antiGaming.duckingLimit` (default 3 declines in 30 days; the next challenge must be accepted).
+- Challenge creation now enforces, with no new settings: a title challenge must target the current
+  holders (any challenger may take a vacant belt), tag belts need a tag match and every other belt
+  a singles match, and `rematchRule` is applied when challenging for a belt.
+- Assumption to confirm: for a tag team, a decline counts toward the ducking limit of every
+  member of the challenged side, since the database does not record which partner declined.

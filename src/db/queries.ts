@@ -36,6 +36,12 @@ export function getBoard(db: Db, now = new Date()): BeltCard[] {
     });
 }
 
+/** Who holds each belt in play right now. A belt that is vacant has no entry. */
+export function getBeltHolders(db: Db, now = new Date()): Record<string, string[] | undefined> {
+  const { holders } = getStandings(db, { asOf: now.toISOString() });
+  return Object.fromEntries(activeBelts().map((b) => [b, holders[b]]));
+}
+
 /** Rankings as of `now`, ready for the page. Recomputed from match history on every call. */
 export function getRankings(db: Db, opts: { now?: Date; regionParam?: string | null } = {}): RankingsView {
   const asOf = (opts.now ?? new Date()).toISOString();

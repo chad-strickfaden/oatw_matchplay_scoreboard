@@ -16,6 +16,11 @@ export interface ReportableChallenge {
   beltName: string | null;
   side0: Side[];
   side1: Side[];
+  status: string;
+  createdBy: string;
+  respondedAt: string | null;
+  forced: boolean;
+  deadlineAt: string | null;
 }
 
 export interface PendingMatch {
@@ -58,7 +63,17 @@ function toReportable(db: Db, rows: (typeof challenges.$inferSelect)[]): Reporta
     beltName: c.beltId ? (beltName.get(c.beltId) ?? c.beltId) : null,
     side0: sides(c.id, 0),
     side1: sides(c.id, 1),
+    status: c.status,
+    createdBy: c.createdBy,
+    respondedAt: c.respondedAt,
+    forced: c.forced,
+    deadlineAt: c.deadlineAt,
   }));
+}
+
+/** Every challenge, newest first. They are all public league business. */
+export function listChallenges(db: Db): ReportableChallenge[] {
+  return toReportable(db, db.select().from(challenges).orderBy(desc(challenges.postedAt), desc(challenges.id)).all());
 }
 
 /** One accepted, not-yet-played challenge. Null if it is missing or in any other state. */

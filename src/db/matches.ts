@@ -1,8 +1,10 @@
-import { and, eq } from "drizzle-orm";
-import type { BeltId } from "@/config/rules";
+import { and, eq, gt, inArray } from "drizzle-orm";
+import { activeBelts, rules, type BeltId } from "@/config/rules";
 import { COMMISSIONER } from "@/config/people";
+import { canChallengeForBelt, type TitleMatchRecord } from "@/engine/eligibility";
 import type { Format } from "@/engine/types";
 import type { Db, DbLike } from "./client";
+import { getStandings } from "./engineData";
 import {
   auditLog,
   challengePlayers,
@@ -63,6 +65,40 @@ export interface NewChallenge {
   createdBy: string;
   forced?: boolean;
   deadlineAt?: string;
+  /** When the challenge is made, for belt ownership. Defaults to the current time. */
+  now?: Date | string;
+}
+
+/** Confirmed, unvoided title matches for one belt, for the rematch rule. */
+function titleRecords(db: DbLike, belt: BeltId): TitleMatchRecord[] {
+  const rows = db.select().from(matches).where(and(eq(matches.beltId, belt))).all()
+    .filter((m) => m.confirmedAt && !m.voidedAt);
+  if (rows.length === 0) return [];
+  const players = db.select().from(matchPlayers).where(inArray(matchPlayers.matchId, rows.map((m) => m.id))).all();
+  return rows.map((m) => {
+    const side = (n: number) => players.filter((p) => p.matchId === m.id && p.side === n).map((p) => p.username);
+    return {
+      belt, at: m.playedAt, challengers: side(0), defenders: side(1),
+      winner: m.result === "side0" ? "challenger" : m.result === "side1" ? "defender" : "halved",
+    };
+  });
+}
+
+/** Belt rules for a new challenge. Throws a RuleError that is safe to show. */
+function checkBeltChallenge(db: Db, c: NewChallenge) {
+  const belt = c.beltId;
+  if (!belt) return;
+  if (!activeBelts().includes(belt)) throw new RuleError("That belt is not in play");
+  const tag = belt.startsWith("tag");
+  if (tag && c.format !== "tag") throw new RuleError("Tag belts are won in tag matches");
+  if (!tag && c.format !== "singles") throw new RuleError("That belt is won in a singles match");
+
+  const holders = getStandings(db, { asOf: iso(c.now ?? new Date()) }).holders[belt];
+  if (holders && !sameSet(holders, c.side1)) {
+    throw new RuleError(`That belt is held by ${holders.map((h) => `@${h}`).join(" and ")}. A title challenge goes to the holder`);
+  }
+  const rematch = canChallengeForBelt({ belt, challengers: c.side0, records: titleRecords(db, belt), config: rules });
+  if (!rematch.eligible) throw new RuleError(rematch.reason ?? "The rematch rule blocks that challenge");
 }
 
 export function createChallenge(db: Db, c: NewChallenge): number {
@@ -75,6 +111,7 @@ export function createChallenge(db: Db, c: NewChallenge): number {
   checkSides(db, c.format, c.side0, c.side1);
   if (!c.side0.includes(c.createdBy)) throw new RuleError("Only the challenging side can post a challenge");
   if (c.forced && !c.deadlineAt) throw new RuleError("A forced challenge needs a deadline");
+  checkBeltChallenge(db, c);
 
   return db.transaction((tx) => {
     if (tx.select().from(challenges).where(eq(challenges.discourseUrl, c.discourseUrl)).get()) {
@@ -111,10 +148,42 @@ export function respondToChallenge(
       .all()
       .map((r) => r.username);
     if (!challenged.includes(args.by)) throw new RuleError("Only the challenged side can respond");
+    if (args.response === "declined") {
+      const { declines, windowDays } = rules.antiGaming.duckingLimit;
+      const since = new Date(new Date(iso(args.now)).getTime() - windowDays * 24 * 60 * 60 * 1000).toISOString();
+      // The database does not record which partner declined, so a tag decline counts for the whole side.
+      const recent = tx
+        .select({ id: challenges.id })
+        .from(challenges)
+        .innerJoin(challengePlayers, eq(challengePlayers.challengeId, challenges.id))
+        .where(and(
+          eq(challenges.status, "declined"), gt(challenges.respondedAt, since),
+          eq(challengePlayers.side, 1), eq(challengePlayers.username, args.by),
+        ))
+        .all().length;
+      if (recent >= declines) {
+        throw new RuleError(`You have declined ${declines} challenges in ${windowDays} days, so you have to accept this one`);
+      }
+    }
     tx.update(challenges)
       .set({ status: args.response, respondedAt: iso(args.now) })
       .where(eq(challenges.id, ch.id))
       .run();
+  });
+}
+
+/** The challenging side takes back a challenge nobody has answered yet. */
+export function withdrawChallenge(db: Db, args: { challengeId: number; by: string; now: Date | string }) {
+  db.transaction((tx) => {
+    const ch = tx.select().from(challenges).where(eq(challenges.id, args.challengeId)).get();
+    if (!ch) throw new RuleError("No such challenge");
+    if (ch.status !== "open") throw new RuleError(`Challenge is already ${ch.status}`);
+    const challenging = tx.select().from(challengePlayers)
+      .where(and(eq(challengePlayers.challengeId, ch.id), eq(challengePlayers.side, 0))).all().map((r) => r.username);
+    if (!challenging.includes(args.by) && args.by !== COMMISSIONER) {
+      throw new RuleError("Only the challenging side can withdraw it");
+    }
+    tx.update(challenges).set({ status: "withdrawn", respondedAt: iso(args.now) }).where(eq(challenges.id, ch.id)).run();
   });
 }
 

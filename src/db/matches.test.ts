@@ -6,7 +6,7 @@ import { openDb, type Db } from "./client";
 import { getStandings, loadEngineInput, saveRankSnapshot } from "./engineData";
 import {
   confirmMatch, createChallenge, editMatch, forceConfirmMatch, recordVacate, reportMatch,
-  respondToChallenge, RuleError, voidMatch, type NewChallenge, type NewMatch,
+  respondToChallenge, RuleError, voidMatch, withdrawChallenge, type NewChallenge, type NewMatch,
 } from "./matches";
 import { seedIfEmpty } from "./seedLib";
 import { auditLog, challenges, matches, players } from "./schema";
@@ -240,5 +240,76 @@ describe("feeding the points engine", () => {
     expect(pts(s, "methridge")).toBe(3 + 2);
     expect(loadEngineInput(db, { asOf }).rankSnapshots).toHaveLength(1);
     expect(toRankSnapshot(s).ranks).toMatchObject({ methridge: 1 });
+  });
+});
+
+describe("title challenge rules", () => {
+  const NOW = "2027-01-01T12:00:00Z";
+  const title = (o: Partial<NewChallenge> = {}) =>
+    challenge({ beltId: "world", side1: ["wreckhockey"], now: NOW, ...o });
+
+  it("a title challenge must go to the holder; a vacant belt can be challenged by anyone", () => {
+    expect(err(() => createChallenge(db, title({ side1: ["cussingmussel"] })))).toMatch(/held by @wreckhockey/);
+    expect(createChallenge(db, title())).toBeGreaterThan(0);
+    expect(createChallenge(db, challenge({ beltId: "secondary", now: NOW }))).toBeGreaterThan(0);
+  });
+
+  it("matches belts to formats", () => {
+    expect(err(() => createChallenge(db, challenge({ beltId: "tag_best_ball", now: NOW })))).toMatch(/tag matches/);
+    expect(err(() => createChallenge(db, challenge({
+      beltId: "tag_best_ball", format: "tag", now: NOW,
+      side0: ["methridge", "cussingmussel"], side1: ["spicychimis", "strickfaden"],
+    })))).toMatch(/held by @AZacOfAllTrades and @wreckhockey/);
+    expect(err(() => createChallenge(db, challenge({ beltId: "world", format: "dual", now: NOW, side0: ["methridge", "cussingmussel"], side1: ["wreckhockey", "AZacOfAllTrades"] }))))
+      .toMatch(/singles/);
+  });
+
+  it("applies the rematch rule using confirmed title matches", () => {
+    const loseTo = (challenger: string, day: string) => {
+      const id = createChallenge(db, title({ side0: [challenger], createdBy: challenger, now: `${day}T01:00:00Z` }));
+      respondToChallenge(db, { challengeId: id, by: "wreckhockey", response: "accepted", now: `${day}T02:00:00Z` });
+      const m = reportMatch(db, report(id, {
+        format: "singles", beltId: "world", scorecardPath: "x.png", side0: [challenger], side1: ["wreckhockey"],
+        result: "side1", reportedBy: challenger, playedAt: `${day}T16:00:00Z`, now: `${day}T20:00:00Z`,
+      }));
+      confirmMatch(db, { matchId: m, by: "wreckhockey", now: `${day}T21:00:00Z` });
+    };
+    loseTo("methridge", "2027-01-05");
+    const again = () => createChallenge(db, title({ now: "2027-01-10T12:00:00Z" }));
+    expect(err(again)).toMatch(/another challenger must face them first/);
+    loseTo("cussingmussel", "2027-01-08");
+    expect(again()).toBeGreaterThan(0);
+  });
+});
+
+describe("ducking limit and withdrawing", () => {
+  const decline = (day: string) => {
+    const id = createChallenge(db, challenge({ side0: ["methridge"], side1: ["cussingmussel"] }));
+    respondToChallenge(db, { challengeId: id, by: "cussingmussel", response: "declined", now: `${day}T12:00:00Z` });
+    return id;
+  };
+
+  it("a player who declined 3 in 30 days must accept the next", () => {
+    decline("2027-02-01"); decline("2027-02-05"); decline("2027-02-10");
+    const next = createChallenge(db, challenge());
+    expect(err(() => respondToChallenge(db, { challengeId: next, by: "cussingmussel", response: "declined", now: "2027-02-15T12:00:00Z" })))
+      .toMatch(/have to accept/);
+    respondToChallenge(db, { challengeId: next, by: "cussingmussel", response: "accepted", now: "2027-02-15T12:00:00Z" });
+  });
+
+  it("old declines fall out of the window", () => {
+    decline("2027-02-01"); decline("2027-02-05"); decline("2027-02-10");
+    const next = createChallenge(db, challenge());
+    respondToChallenge(db, { challengeId: next, by: "cussingmussel", response: "declined", now: "2027-03-12T12:00:00Z" });
+  });
+
+  it("only the challenger (or Commissioner) can withdraw an unanswered challenge", () => {
+    const id = createChallenge(db, challenge());
+    expect(err(() => withdrawChallenge(db, { challengeId: id, by: "cussingmussel", now: "2027-01-02T00:00:00Z" })))
+      .toMatch(/challenging side/);
+    withdrawChallenge(db, { challengeId: id, by: "methridge", now: "2027-01-02T00:00:00Z" });
+    expect(db.select().from(challenges).where(eq(challenges.id, id)).get()?.status).toBe("withdrawn");
+    expect(err(() => withdrawChallenge(db, { challengeId: id, by: "methridge", now: "2027-01-03T00:00:00Z" })))
+      .toMatch(/already withdrawn/);
   });
 });
