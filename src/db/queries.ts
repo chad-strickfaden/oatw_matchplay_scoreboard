@@ -1,7 +1,9 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { activeBelts, rules, type BeltId } from "@/config/rules";
 import { buildBeltCard, type BeltCard } from "@/domain/board";
+import { buildRankingsView, type RankingsView } from "@/domain/rankings";
 import type { Db } from "./client";
+import { getStandings } from "./engineData";
 import { belts, players, reignHolders, reigns } from "./schema";
 
 export function getBoard(db: Db, now = new Date()): BeltCard[] {
@@ -31,4 +33,14 @@ export function getBoard(db: Db, now = new Date()): BeltCard[] {
         rules,
       );
     });
+}
+
+/** Rankings as of `now`, ready for the page. Recomputed from match history on every call. */
+export function getRankings(db: Db, opts: { now?: Date; regionParam?: string | null } = {}): RankingsView {
+  const asOf = (opts.now ?? new Date()).toISOString();
+  const standings = getStandings(db, { asOf });
+  const displayNames = new Map(
+    db.select({ u: players.username, n: players.displayName }).from(players).all().map((r) => [r.u, r.n]),
+  );
+  return buildRankingsView({ standings, displayNames, config: rules, regionParam: opts.regionParam });
 }

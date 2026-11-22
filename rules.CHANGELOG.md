@@ -26,3 +26,7 @@ Every change to `src/config/rules.ts` gets a version bump and an entry here.
   - A reset also wipes the match that caused it.
   - Per-match-minimum mode ranks by average points per match; players under the minimum are unranked.
   - Dormant "cut" option is not implemented yet (only none / hidden).
+
+## v3
+
+- Added `secondaryEligibleRanks` (default ranks 2 to 10), used to highlight Secondary-eligible players on the rankings page.

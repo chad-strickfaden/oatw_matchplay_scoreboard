@@ -31,3 +31,20 @@ describe("seed + board", () => {
     expect(getBoard(db).filter((c) => !c.vacant)).toHaveLength(2);
   });
 });
+
+describe("getRankings", () => {
+  it("builds the page view from the database, with display names and regions", async () => {
+    const { getRankings } = await import("./queries");
+    const { players } = await import("./schema");
+    const { eq } = await import("drizzle-orm");
+    const db = freshDb();
+    seedIfEmpty(db);
+    db.update(players).set({ region: "northeast", displayName: "The Wreck" }).where(eq(players.username, "wreckhockey")).run();
+    const v = getRankings(db, { now: new Date("2027-01-01T00:00:00Z"), regionParam: "northeast" });
+    expect(v.notRanked.map((r) => [r.username, r.displayName, r.regionLabel])).toEqual([["wreckhockey", "The Wreck", "Northeast"]]);
+    const all = getRankings(db, { now: new Date("2027-01-01T00:00:00Z") });
+    expect(all.ranked).toHaveLength(0); // nobody has played yet
+    expect(all.notRanked).toHaveLength(6);
+    expect(v.notRanked).toHaveLength(1);
+  });
+});

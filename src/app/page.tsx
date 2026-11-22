@@ -1,6 +1,7 @@
 import { getDb } from "@/db/client";
 import { getBoard } from "@/db/queries";
 import { requireViewer } from "@/auth/server";
+import { SiteNav } from "./SiteNav";
 import { formatCountdown, type BeltCard } from "@/domain/board";
 
 // Reads the DB on each request, so it is never prerendered at build time.
@@ -53,13 +54,7 @@ export default async function Home() {
   const rest = board.filter((c) => c.beltId !== "world");
   return (
     <main>
-      {viewer.username && (
-        <nav className="whoami">
-          Signed in as <strong>@{viewer.username}</strong>
-          {viewer.isCommissioner && " (Commissioner)"}
-          <form action="/logout" method="post"><button type="submit">Sign out</button></form>
-        </nav>
-      )}
+      <SiteNav current="belts" viewer={viewer} />
       <header className="hero">
         <p className="kicker">Ohio Against The World</p>
         <h1>The Belts</h1>

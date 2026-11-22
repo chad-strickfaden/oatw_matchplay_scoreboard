@@ -138,10 +138,12 @@ export interface RulesConfig {
   };
   roadDefense: { enabled: boolean; minRoad: number; perDefenses: number };
   rematchRule: { enabled: boolean };
+  /** Players ranked within this range (inclusive) can hold the Secondary belt. */
+  secondaryEligibleRanks: { from: number; to: number };
 }
 
 export const rules: RulesConfig = {
-  version: 2,
+  version: 3,
   beltPreset: "full",
   startingChampions: "banana_republic",
   // Poll closes Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30). Placeholder.
@@ -171,6 +173,7 @@ export const rules: RulesConfig = {
   },
   roadDefense: { enabled: true, minRoad: 1, perDefenses: 3 },
   rematchRule: { enabled: true },
+  secondaryEligibleRanks: { from: 2, to: 10 },
 };
 
 export function resolvePointsTable(config: RulesConfig = rules): PointsTable {

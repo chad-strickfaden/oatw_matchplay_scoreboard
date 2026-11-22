@@ -39,3 +39,42 @@ h1 { margin: 8px 0; font-size: clamp(3rem, 12vw, 6.5rem); line-height: .9; text-
 .whoami form { margin: 0; }
 .whoami button { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
 .button { display: inline-block; margin-top: 16px; padding: 10px 20px; background: var(--gold); color: #000; font-weight: 800; border-radius: 4px; text-decoration: none; text-transform: uppercase; letter-spacing: .08em; }
+
+/* Navigation */
+.sitenav { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.sitenav-links { display: flex; gap: 4px; }
+.sitenav-links a { color: var(--dim); text-decoration: none; padding: 6px 12px; border-radius: 4px; text-transform: uppercase; letter-spacing: .12em; font-size: .8rem; font-weight: 700; }
+.sitenav-links a[aria-current="page"] { color: #000; background: var(--gold); }
+.sitenav-links a:hover:not([aria-current]) { color: var(--ink); }
+
+/* Rankings */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 20px; }
+.filters a { color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; text-decoration: none; font-size: .85rem; }
+.filters a[aria-current="true"] { color: var(--ink); border-color: var(--gold); background: #f2b70518; }
+.filters .count { color: var(--dim); font-size: .75rem; margin-left: 4px; }
+table.rankings { width: 100%; border-collapse: collapse; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; }
+.rankings th { text-align: left; color: var(--dim); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rankings td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rankings tr:last-child td { border-bottom: 0; }
+.rankings .rank { width: 3rem; font-weight: 900; font-size: 1.2rem; color: var(--gold); }
+.rankings .num { text-align: right; font-variant-numeric: tabular-nums; }
+.rankings .pts { font-weight: 800; font-size: 1.2rem; }
+tr.eligible { background: #f2b7050d; box-shadow: inset 3px 0 0 var(--gold); }
+.rankings summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rankings summary::-webkit-details-marker { display: none; }
+.rankings summary::before { content: "▸"; color: var(--dim); font-size: .8rem; }
+.rankings details[open] > summary::before { content: "▾"; }
+.pname { font-weight: 700; }
+.badge { font-size: .65rem; text-transform: uppercase; letter-spacing: .1em; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #000; font-weight: 800; }
+.badge.dim { background: var(--line); color: var(--dim); }
+.breakdown { margin-top: 10px; padding: 12px; background: #0000004d; border-radius: 4px; }
+.breakdown ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bd-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.bd-head strong { margin-left: auto; }
+.bd-lines { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--dim); font-size: .8rem; margin-top: 2px; }
+.res { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 4px; font-weight: 900; font-size: .8rem; }
+.res-win { background: #1f7a3a; } .res-loss { background: #8c2622; } .res-halved { background: #55555e; }
+.notes { margin-top: 32px; color: var(--dim); font-size: .8rem; }
+.notes p { margin: 4px 0; }
+@media (max-width: 560px) { .hide-sm { display: none; } }
+.breakdown > .meta { margin: 0 0 10px; }
