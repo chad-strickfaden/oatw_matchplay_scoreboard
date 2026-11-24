@@ -28,4 +28,10 @@ describe("loadAuthConfig", () => {
       group: "OhioAgainstTheWorld", apiUsername: "system", secureCookies: true,
     });
   });
+  it("trusts the proxy as Commissioner only when asked, and only with login off", () => {
+    expect(loadAuthConfig({}).trustProxyCommissioner).toBe(false);
+    expect(loadAuthConfig({ OATW_TRUST_PROXY_COMMISSIONER: "true" }).trustProxyCommissioner).toBe(true);
+    expect(loadAuthConfig({ OATW_TRUST_PROXY_COMMISSIONER: "yes" }).trustProxyCommissioner).toBe(false);
+    expect(loadAuthConfig({ OATW_AUTH: "fake", OATW_TRUST_PROXY_COMMISSIONER: "true" }).trustProxyCommissioner).toBe(false);
+  });
 });

@@ -1,0 +1,78 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { requireCommissionerViewer } from "@/auth/server";
+import type { BeltId } from "@/config/rules";
+import { isRegion } from "@/config/regions";
+import { getDb } from "@/db/client";
+import {
+  editMatch, forceConfirmMatch, recordMissedDefense, RuleError, setPlayerProfile, vacateBelt, voidMatch,
+} from "@/db/matches";
+import { matches } from "@/db/schema";
+import { parseMatchEdit } from "@/domain/commissionerForms";
+import { etDay } from "@/domain/reportForm";
+import { eq } from "drizzle-orm";
+
+const text = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === "string" ? v : "";
+};
+
+/** Runs one Commissioner action as the Commissioner and returns to the panel with the outcome. */
+async function act(okKey: string, run: (actor: string) => void): Promise<never> {
+  const { actor } = await requireCommissionerViewer();
+  try {
+    run(actor);
+  } catch (e) {
+    if (e instanceof RuleError) redirect(`/commissioner?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  redirect(`/commissioner?ok=${okKey}`);
+}
+
+const matchId = (f: FormData) => Number(text(f, "matchId"));
+
+export async function voidAction(f: FormData): Promise<void> {
+  await act("voided", (actor) => voidMatch(getDb(), { matchId: matchId(f), actor, reason: text(f, "reason"), now: new Date() }));
+}
+
+export async function forceConfirmAction(f: FormData): Promise<void> {
+  await act("confirmed", (actor) => forceConfirmMatch(getDb(), { matchId: matchId(f), actor, reason: text(f, "reason"), now: new Date() }));
+}
+
+export async function editAction(f: FormData): Promise<void> {
+  await act("edited", (actor) => {
+    const db = getDb();
+    const current = db.select().from(matches).where(eq(matches.id, matchId(f))).get();
+    if (!current) throw new RuleError("No such match");
+    const parsed = parseMatchEdit(
+      { result: text(f, "result"), margin: text(f, "margin"), playedOn: text(f, "playedOn"), course: text(f, "course") },
+      current, Date.now(),
+    );
+    if (!parsed.ok) throw new RuleError(parsed.error);
+    editMatch(db, { matchId: current.id, actor, reason: text(f, "reason"), changes: parsed.changes, now: new Date() });
+  });
+}
+
+export async function playerAction(f: FormData): Promise<void> {
+  await act("player", (actor) => {
+    const region = text(f, "region");
+    if (region && !isRegion(region)) throw new RuleError("Unknown region");
+    setPlayerProfile(getDb(), {
+      username: text(f, "username"), displayName: text(f, "displayName"), region: region || null, actor, now: new Date(),
+    });
+  });
+}
+
+export async function vacateAction(f: FormData): Promise<void> {
+  await act("vacated", (actor) =>
+    vacateBelt(getDb(), { belt: text(f, "belt") as BeltId, reason: text(f, "reason").trim() || undefined, actor, now: new Date() }));
+}
+
+export async function missedDefenseAction(f: FormData): Promise<void> {
+  await act("missed", (actor) => {
+    const on = text(f, "playedOn");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || on > etDay(Date.now())) throw new RuleError("Pick the day the defense was due (not in the future)");
+    recordMissedDefense(getDb(), { belt: "world", contender: text(f, "contender"), playedAt: `${on}T16:00:00.000Z`, actor, now: new Date() });
+  });
+}

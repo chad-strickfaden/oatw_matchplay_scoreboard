@@ -27,6 +27,11 @@ export interface AuthConfig {
   apiUsername: string;
   group: string;
   secureCookies: boolean;
+  /**
+   * Only for OATW_AUTH=off. Treat whoever reaches the site as the Commissioner, because something
+   * in front (authentik) already limits it to them. Never set this on a site others can reach.
+   */
+  trustProxyCommissioner: boolean;
 }
 
 type Env = Record<string, string | undefined>;
@@ -43,6 +48,7 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
     group: env.DISCOURSE_GROUP ?? "OhioAgainstTheWorld",
     apiUsername: env.DISCOURSE_API_USERNAME ?? "system",
     secureCookies: baseUrl.startsWith("https://"),
+    trustProxyCommissioner: mode === "off" && env.OATW_TRUST_PROXY_COMMISSIONER === "true",
   };
 
   if (mode === "off") {

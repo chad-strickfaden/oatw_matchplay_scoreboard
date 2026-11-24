@@ -45,7 +45,7 @@ export interface Viewer {
  */
 export async function requireViewer(): Promise<Viewer> {
   const config = authConfig();
-  if (config.mode === "off") return { username: null, isCommissioner: false };
+  if (config.mode === "off") return { username: null, isCommissioner: config.trustProxyCommissioner };
   const jar = await cookies();
   const username = readSession(config, jar.get(SESSION_COOKIE)?.value, Date.now());
   if (!username) redirect("/login");
@@ -53,3 +53,13 @@ export async function requireViewer(): Promise<Viewer> {
   return { username: stored?.username ?? username, isCommissioner: sameUser(username, COMMISSIONER) };
 }
 
+
+/**
+ * For the Commissioner panel. Returns the name to record in the audit log, or sends anyone else
+ * away. With login off and OATW_TRUST_PROXY_COMMISSIONER set, the actor is the Commissioner.
+ */
+export async function requireCommissionerViewer(): Promise<Viewer & { actor: string }> {
+  const viewer = await requireViewer();
+  if (!viewer.isCommissioner) redirect("/commissioner/denied");
+  return { ...viewer, actor: viewer.username ?? COMMISSIONER };
+}

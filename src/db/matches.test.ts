@@ -6,7 +6,7 @@ import { openDb, type Db } from "./client";
 import { getStandings, loadEngineInput, saveRankSnapshot } from "./engineData";
 import {
   confirmMatch, createChallenge, editMatch, forceConfirmMatch, recordVacate, reportMatch,
-  respondToChallenge, RuleError, voidMatch, withdrawChallenge, type NewChallenge, type NewMatch,
+  recordMissedDefense, respondToChallenge, RuleError, setPlayerProfile, vacateBelt, voidMatch, withdrawChallenge, type NewChallenge, type NewMatch,
 } from "./matches";
 import { seedIfEmpty } from "./seedLib";
 import { auditLog, challenges, matches, players } from "./schema";
@@ -311,5 +311,55 @@ describe("ducking limit and withdrawing", () => {
     expect(db.select().from(challenges).where(eq(challenges.id, id)).get()?.status).toBe("withdrawn");
     expect(err(() => withdrawChallenge(db, { challengeId: id, by: "methridge", now: "2027-01-03T00:00:00Z" })))
       .toMatch(/already withdrawn/);
+  });
+});
+
+describe("Commissioner tools", () => {
+  const NOW = "2027-01-10T12:00:00Z";
+  const auditRows = () => db.select().from(auditLog).all();
+
+  it("edits and force-confirms need a reason", () => {
+    const id = createChallenge(db, challenge());
+    respondToChallenge(db, { challengeId: id, by: "cussingmussel", response: "accepted", now: "2027-01-02T00:00:00Z" });
+    const m = reportMatch(db, report(id));
+    expect(err(() => forceConfirmMatch(db, { matchId: m, actor: "strickfaden", reason: " ", now: NOW }))).toMatch(/reason/);
+    expect(err(() => editMatch(db, { matchId: m, actor: "strickfaden", reason: "", changes: { margin: "1 up" }, now: NOW }))).toMatch(/reason/);
+  });
+
+  it("sets a player's name and region, logs before and after, and skips no-ops", () => {
+    const get = () => db.select().from(players).where(eq(players.username, "methridge")).get()!;
+    expect(err(() => setPlayerProfile(db, { username: "methridge", region: "central", actor: "methridge", now: NOW }))).toMatch(/Commissioner/);
+    setPlayerProfile(db, { username: "methridge", displayName: " The Meth ", region: "central", actor: "strickfaden", now: NOW });
+    expect(get()).toMatchObject({ displayName: "The Meth", region: "central" });
+    const before = auditRows().length;
+    setPlayerProfile(db, { username: "methridge", displayName: "The Meth", region: "central", actor: "strickfaden", now: NOW });
+    expect(auditRows()).toHaveLength(before); // nothing changed, nothing logged
+    expect(JSON.parse(auditRows().at(-1)!.detail!)).toEqual({ before: { displayName: "methridge", region: null }, after: { displayName: "The Meth", region: "central" } });
+    expect(err(() => setPlayerProfile(db, { username: "methridge", region: "mars", actor: "strickfaden", now: NOW }))).toMatch(/region/);
+    expect(err(() => setPlayerProfile(db, { username: "methridge", displayName: "  ", actor: "strickfaden", now: NOW }))).toMatch(/display name/);
+    expect(err(() => setPlayerProfile(db, { username: "ghost", region: "central", actor: "strickfaden", now: NOW }))).toMatch(/Unknown player/);
+    setPlayerProfile(db, { username: "methridge", region: null, actor: "strickfaden", now: NOW });
+    expect(get().region).toBeNull();
+  });
+
+  it("a missed World defense gives the belt to the contender and resets the champ", () => {
+    expect(err(() => recordMissedDefense(db, { belt: "world", contender: "wreckhockey", playedAt: NOW, actor: "strickfaden", now: NOW }))).toMatch(/can't be the champ/);
+    expect(err(() => recordMissedDefense(db, { belt: "secondary", contender: "methridge", playedAt: NOW, actor: "strickfaden", now: NOW }))).toMatch(/vacant/);
+    expect(err(() => recordMissedDefense(db, { belt: "world", contender: "methridge", playedAt: NOW, actor: "methridge", now: NOW }))).toMatch(/Commissioner/);
+    recordMissedDefense(db, { belt: "world", contender: "methridge", playedAt: NOW, actor: "strickfaden", now: NOW });
+    const s = getStandings(db, { asOf: "2027-01-11T00:00:00Z" });
+    expect(s.holders.world).toEqual(["methridge"]);
+    expect(s.players.find((p) => p.username === "wreckhockey")?.points).toBe(0);
+    expect(auditRows().some((a) => a.action === "record_missed_defense")).toBe(true);
+  });
+
+  it("vacating uses the actual holders and leaves the belt vacant", () => {
+    expect(err(() => vacateBelt(db, { belt: "secondary", actor: "strickfaden", now: NOW }))).toMatch(/already vacant/);
+    vacateBelt(db, { belt: "tag_best_ball", reason: "retired", actor: "strickfaden", now: NOW });
+    const s = getStandings(db, { asOf: "2027-01-11T00:00:00Z" });
+    expect(s.holders.tag_best_ball).toBeUndefined();
+    const a = auditRows().at(-1)!;
+    expect(a.action).toBe("record_vacate");
+    expect(JSON.parse(a.detail!).players.sort()).toEqual(["AZacOfAllTrades", "wreckhockey"]);
   });
 });

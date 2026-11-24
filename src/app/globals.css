@@ -116,3 +116,16 @@ h2 { margin: 24px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
 .linkbutton { background: none; border: 0; color: var(--dim); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; font-size: .85rem; }
 .panel summary { cursor: pointer; }
 .field select, .field input[type="url"] { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font: inherit; }
+
+/* Commissioner */
+.manage { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; }
+.manage > form { align-self: start; }
+.manage h4, .pending h4 { margin: 0 0 6px; text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; color: var(--gold); }
+.button.danger { background: var(--red); color: #fff; }
+.reportform .button.danger { border: 0; }
+.playerrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.playerrow:first-of-type { border-top: 0; }
+.playerrow .uname { min-width: 9rem; color: var(--dim); }
+.playerrow input, .playerrow select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font: inherit; }
+.playerrow .button { margin-top: 0; padding: 8px 14px; cursor: pointer; font: inherit; font-weight: 800; }
+.field input[type="date"] { color-scheme: dark; }

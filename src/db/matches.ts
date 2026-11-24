@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { activeBelts, rules, type BeltId } from "@/config/rules";
+import { isRegion } from "@/config/regions";
 import { COMMISSIONER } from "@/config/people";
 import { canChallengeForBelt, type TitleMatchRecord } from "@/engine/eligibility";
 import type { Format } from "@/engine/types";
@@ -314,7 +315,7 @@ function requireCommissioner(actor: string) {
   if (actor !== COMMISSIONER) throw new RuleError("Only the Commissioner can do that");
 }
 
-function audit(db: DbLike, a: { at: string; actor: string; action: string; targetType: string; targetId: number; detail: unknown }) {
+function audit(db: DbLike, a: { at: string; actor: string; action: string; targetType: string; targetId: number | string; detail: unknown }) {
   db.insert(auditLog)
     .values({ at: a.at, actor: a.actor, action: a.action, targetType: a.targetType, targetId: String(a.targetId), detail: JSON.stringify(a.detail) })
     .run();
@@ -335,6 +336,7 @@ export function voidMatch(db: Db, args: { matchId: number; actor: string; reason
 
 export function forceConfirmMatch(db: Db, args: { matchId: number; actor: string; reason: string; now: Date | string }) {
   requireCommissioner(args.actor);
+  if (!args.reason.trim()) throw new RuleError("A force-confirm needs a reason");
   db.transaction((tx) => {
     const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
     if (!m) throw new RuleError("No such match");
@@ -356,6 +358,7 @@ export interface MatchEdit {
 /** Edits a result. The log keeps the before and after values. */
 export function editMatch(db: Db, args: { matchId: number; actor: string; reason: string; changes: MatchEdit; now: Date | string }) {
   requireCommissioner(args.actor);
+  if (!args.reason.trim()) throw new RuleError("An edit needs a reason");
   db.transaction((tx) => {
     const m = tx.select().from(matches).where(eq(matches.id, args.matchId)).get();
     if (!m) throw new RuleError("No such match");
@@ -380,4 +383,55 @@ export function recordVacate(db: Db, args: { belt: BeltId; players: string[]; ac
     audit(tx, { at: args.at, actor: args.actor, action: "record_vacate", targetType: "vacate", targetId: row.id, detail: { belt: args.belt, players: args.players } });
     return row.id;
   });
+}
+
+/** Changes a player's display name or home region. Logged with before and after. */
+export function setPlayerProfile(
+  db: Db,
+  args: { username: string; displayName?: string; region?: string | null; actor: string; now: Date | string },
+) {
+  requireCommissioner(args.actor);
+  db.transaction((tx) => {
+    const p = tx.select().from(players).where(eq(players.username, args.username)).get();
+    if (!p) throw new RuleError("Unknown player");
+    const changes: { displayName?: string; region?: string | null } = {};
+    if (args.displayName !== undefined) {
+      const name = args.displayName.trim();
+      if (!name || name.length > 60) throw new RuleError("A display name is 1 to 60 characters");
+      if (name !== p.displayName) changes.displayName = name;
+    }
+    if (args.region !== undefined && args.region !== p.region) {
+      if (args.region !== null && !isRegion(args.region)) throw new RuleError("Unknown region");
+      changes.region = args.region;
+    }
+    if (!Object.keys(changes).length) return;
+    const before: Record<string, unknown> = {};
+    for (const k of Object.keys(changes)) before[k] = p[k as keyof typeof p];
+    tx.update(players).set(changes).where(eq(players.username, p.username)).run();
+    audit(tx, { at: iso(args.now), actor: args.actor, action: "set_player_profile", targetType: "player", targetId: p.username, detail: { before, after: changes } });
+  });
+}
+
+/** The champ missed a World defense. The contender is the winner; points follow config.missedDefense. */
+export function recordMissedDefense(
+  db: Db,
+  args: { belt: BeltId; contender: string; playedAt: string; actor: string; now: Date | string },
+): number {
+  requireCommissioner(args.actor);
+  const holders = getStandings(db, { asOf: iso(args.now) }).holders[args.belt];
+  if (!holders) throw new RuleError("That belt is vacant, so there is no defense to miss");
+  if (holders.includes(args.contender)) throw new RuleError("The contender can't be the champ");
+  return reportMatch(db, {
+    format: holders.length === 2 ? "tag" : "singles", beltId: args.belt, forfeit: "missed_defense",
+    playedAt: args.playedAt, result: "side0", side0: [args.contender], side1: holders,
+    reportedBy: args.actor, now: args.now,
+  });
+}
+
+/** The current holders give up a belt. It counts as a title loss for them, and the belt is vacant. */
+export function vacateBelt(db: Db, args: { belt: BeltId; reason?: string; actor: string; now: Date | string }): number {
+  requireCommissioner(args.actor);
+  const holders = getStandings(db, { asOf: iso(args.now) }).holders[args.belt];
+  if (!holders) throw new RuleError("That belt is already vacant");
+  return recordVacate(db, { belt: args.belt, players: holders, actor: args.actor, reason: args.reason, at: iso(args.now) });
 }
