@@ -133,7 +133,7 @@ export function buildRankingsView(args: {
     regionLabel: p.region ? REGIONS[p.region].label : null,
     points: p.points,
     matches: p.matches,
-    record: `${p.wins}-${p.losses}-${p.halved}`,
+    record: `${p.record.wins}-${p.record.losses}-${p.record.halved}`,
     secondaryEligible: rank !== null && rank >= from && rank <= to,
     tieUnresolved: rank !== null && p.tieUnresolved,
     notRankedReason: rank !== null ? null : neverPlayed(p) ? "no_matches" : p.hidden ? "dormant" : "below_minimum",

@@ -128,6 +128,9 @@ describe("buildRankingsView", () => {
     });
     const v = buildRankingsView({ standings, displayNames: names, config: rules });
     expect(v.ranked.map((r) => r.username)).toContain("a");
+    expect(v.ranked.map((r) => [r.username, r.rank, r.record, r.tieUnresolved])).toEqual([
+      ["c", 1, "1-0-0", false], ["a", 2, "0-1-0", false],
+    ]);
     expect(v.ranked.find((r) => r.username === "a")).toMatchObject({ points: 0, matches: 0 });
   });
 });

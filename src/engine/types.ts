@@ -114,7 +114,7 @@ export interface PointEntry {
 export interface PlayerStanding {
   username: string;
   region: Region | null;
-  /** 1-based. Null when hidden (dormant) or unqualified (below the match minimum). */
+  /** 1-based. Null when never played, hidden (dormant) or unqualified (below the match minimum). */
   rank: number | null;
   /** The number the table is sorted by: total points, or the average in per_match_min mode. */
   points: number;
@@ -123,6 +123,8 @@ export interface PlayerStanding {
   wins: number;
   losses: number;
   halved: number;
+  /** Every match ever played, including ones a reset or expiry removed from `points`. */
+  record: { wins: number; losses: number; halved: number };
   lastWinAt: string | null;
   lastMatchAt: string | null;
   qualified: boolean;
