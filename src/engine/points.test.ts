@@ -523,3 +523,25 @@ describe("reign history", () => {
     expect(s.reigns.map((r) => [r.holders, r.endedAt === null])).toEqual([[["a", "b"], false], [["c", "d"], true]]);
   });
 });
+
+describe("records and ranks after a reset", () => {
+  const holders: BeltHolding[] = [{ belt: "world", holders: ["champ"] }];
+  const players: PlayerInfo[] = ["champ", "x", "y", "z"].map((username) => ({ username, region: null }));
+
+  it("a belt loss resets points but keeps the loser's record", () => {
+    const s = run([mk("1", 1, "champ", "y"), mk("2", 5, "x", "champ", "a", title("world"))], { holders, players });
+    const champ = get(s, "champ");
+    expect(champ.points).toBe(0);
+    expect(champ.matches).toBe(0);
+    expect(champ.record).toEqual({ wins: 1, losses: 1, halved: 0 });
+    expect(get(s, "x").record).toEqual({ wins: 1, losses: 0, halved: 0 });
+  });
+
+  it("does not rank players who never played, so a reset player is not tied with them", () => {
+    const s = run([mk("1", 5, "x", "champ", "a", title("world"))], { holders, players });
+    expect(s.players.map((p) => [p.username, p.rank, p.tieUnresolved])).toEqual([
+      ["x", 1, false], ["champ", 2, false], ["y", null, false], ["z", null, false],
+    ]);
+    expect(toRankSnapshot(s).ranks).toEqual({ x: 1, champ: 2 });
+  });
+});

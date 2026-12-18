@@ -348,7 +348,8 @@ function buildStandings(
   const standings: PlayerStanding[] = [];
 
   for (const [username, region] of regionOf) {
-    const afterReset = (entries.get(username) ?? []).filter(
+    const all = entries.get(username) ?? [];
+    const afterReset = all.filter(
       (e) => e.seq > (resetSeq.get(username) ?? -1),
     );
 
@@ -392,6 +393,11 @@ function buildStandings(
       wins: wins.length,
       losses: counted.filter((e) => e.result === "loss").length,
       halved: counted.filter((e) => e.result === "halved").length,
+      record: {
+        wins: all.filter((e) => e.result === "win").length,
+        losses: all.filter((e) => e.result === "loss").length,
+        halved: all.filter((e) => e.result === "halved").length,
+      },
       lastWinAt: wins.length ? (wins[wins.length - 1] as Entry).at : null,
       lastMatchAt: last === undefined ? null : new Date(last).toISOString(),
       qualified,
@@ -423,7 +429,8 @@ function buildStandings(
   const full = (a: PlayerStanding, b: PlayerStanding) =>
     compare(a, b) || (a.username < b.username ? -1 : a.username > b.username ? 1 : 0);
 
-  const ranked = standings.filter((s) => !s.hidden && s.qualified).sort(full);
+  const isRanked = (s: PlayerStanding) => !s.hidden && s.qualified && s.lastMatchAt !== null;
+  const ranked = standings.filter(isRanked).sort(full);
   ranked.forEach((s, i) => {
     s.rank = i + 1;
     const next = ranked[i + 1];
@@ -432,7 +439,7 @@ function buildStandings(
       byName.get(next.username)!.tieUnresolved = true;
     }
   });
-  const unranked = standings.filter((s) => s.hidden || !s.qualified).sort(full);
+  const unranked = standings.filter((s) => !isRanked(s)).sort(full);
 
   return {
     asOf: input.asOf,
