@@ -9,7 +9,7 @@ import { players } from "./schema";
 function setup() {
   const db = openDb(":memory:");
   migrate(db, { migrationsFolder: "./drizzle" });
-  for (const [u, d] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"], ["strickfaden", "Commish"]] as const) {
+  for (const [u, d] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"], ["persistentlyoverpar", "Commish"]] as const) {
     db.insert(players).values({ username: u, displayName: d }).run();
   }
   const mk = (url: string, side0: string[], side1: string[], accept = true) => {
@@ -40,8 +40,8 @@ describe("reportable challenges", () => {
     const { db, mk } = setup();
     mk("https://x.test/1", ["a"], ["b"]);
     mk("https://x.test/2", ["b"], ["c"]);
-    expect(getReportableChallenges(db, "strickfaden", true)).toHaveLength(2);
-    expect(getReportableChallenges(db, "strickfaden", false)).toHaveLength(0);
+    expect(getReportableChallenges(db, "persistentlyoverpar", true)).toHaveLength(2);
+    expect(getReportableChallenges(db, "persistentlyoverpar", false)).toHaveLength(0);
   });
 
   it("stops offering a challenge once its match is reported", () => {

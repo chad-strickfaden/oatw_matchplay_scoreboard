@@ -7,7 +7,7 @@ export interface SeedPlayer {
 
 /** Regions and indexes are not seeded: the Commissioner enters them. */
 export const seedPlayers: readonly SeedPlayer[] = [
-  { username: "strickfaden", displayName: "strickfaden" },
+  { username: "persistentlyoverpar", displayName: "persistentlyoverpar" },
   { username: "wreckhockey", displayName: "wreckhockey" },
   { username: "AZacOfAllTrades", displayName: "AZacOfAllTrades" },
   { username: "methridge", displayName: "methridge" },

@@ -23,7 +23,7 @@ describe("DiscourseConnect signing", () => {
   it("rejects a wrong secret, a changed payload, a changed signature and missing parts", () => {
     const { sso, sig } = encodePayload(secret, { nonce: "n1", username: "a" });
     expect(() => decodePayload("other-secret", sso, sig)).toThrow(SsoError);
-    const forged = Buffer.from("nonce=n1&username=strickfaden").toString("base64");
+    const forged = Buffer.from("nonce=n1&username=persistentlyoverpar").toString("base64");
     expect(() => decodePayload(secret, forged, sig)).toThrow(/Bad signature/);
     expect(() => decodePayload(secret, sso, sig.slice(0, -1) + (sig.endsWith("0") ? "1" : "0"))).toThrow(SsoError);
     expect(() => decodePayload(secret, sso, "short")).toThrow(SsoError);
