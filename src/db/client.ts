@@ -18,11 +18,13 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 function seedDemoSite(db: Db) {
   if (!loadAuthConfig().demoPasscode) return;
   if ((db.select({ n: count() }).from(schema.matches).get()?.n ?? 0) > 0) return;
-  console.log("[demo]", seedDemo(db, {
+  // All or nothing: a seed that fails halfway must not leave matches behind, or the next start would skip it.
+  const summary = db.transaction((tx) => seedDemo(tx as unknown as Db, {
     start: rules.startingChampionsSince,
     end: new Date().toISOString(),
     scorecardPath: saveScorecard(new Uint8Array(PIXEL)),
   }));
+  console.log("[demo]", summary);
 }
 
 export function openDb(path = process.env.OATW_DB_PATH ?? "./data/oatw.db") {
