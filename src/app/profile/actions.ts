@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/auth/server";
 import { getDb } from "@/db/client";
 import { RuleError } from "@/db/matches";
-import { isTheme, setOwnProfile } from "@/db/profile";
+import { isTheme, resendConfirmation, setOwnProfile } from "@/db/profile";
 
 /** The Light/Dark switch in the header. Stays on the page it was pressed on. */
 export async function setThemeAction(f: FormData): Promise<void> {
@@ -32,4 +32,16 @@ export async function saveProfileAction(f: FormData): Promise<void> {
     throw e;
   }
   redirect("/profile?saved=1");
+}
+
+export async function resendConfirmationAction(): Promise<void> {
+  const viewer = await requireViewer();
+  if (!viewer.username) redirect("/profile");
+  try {
+    resendConfirmation(getDb(), { username: viewer.username });
+  } catch (e) {
+    if (e instanceof RuleError) redirect(`/profile?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  redirect("/profile?resent=1");
 }

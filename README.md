@@ -59,7 +59,9 @@ and a Light/Dark choice; with no choice saved, the site follows his device.
 
 ## Email notifications
 
-A player who enters an address in his profile gets an email when he is challenged, when his
+A player who enters an address in his profile is emailed a link to confirm it. He opens the link
+while signed in, and nothing else is sent to the address until he does (at most 3 confirmation
+emails a day per player). A player with a confirmed address gets an email when he is challenged, when his
 challenge is answered, when a result is reported for his match, when a dispute on his match is
 ruled on, and when his sign-up is decided. A belt holder with a defense deadline is reminded at
 7 days and at 48 hours. The Commissioner is told about new sign-ups and disputes.

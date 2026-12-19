@@ -8,6 +8,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString());
 const sameUser = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Marks the email that asks a player to confirm his address; the only kind sent to an unconfirmed one. */
+export const CONFIRM_KEY = "confirm:";
+
 export const names = (side: string[]) => side.map((u) => `@${u}`).join(" and ");
 
 const fmtDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium" });
@@ -16,7 +19,7 @@ export const etDayOf = (at: string) => fmtDay.format(new Date(at));
 export const etWhen = (at: string) => `${fmtWhen.format(new Date(at))} ET`;
 
 /**
- * Queues one email per recipient who has an address in his profile. `key` makes it once-only.
+ * Queues one email per recipient who has a confirmed address in his profile. `key` makes it once-only.
  * Call it inside the transaction that records the event.
  */
 export function queueEmail(
@@ -27,7 +30,7 @@ export function queueEmail(
   let queued = 0;
   for (const u of new Set(args.to)) {
     const p = all.find((x) => sameUser(x.username, u));
-    if (!p?.email) continue;
+    if (!p?.email || !p.emailConfirmedAt) continue;
     const done = db.insert(outbox)
       .values({
         dedupeKey: args.key ? `${args.key}:${p.username}` : null,
@@ -87,20 +90,24 @@ export async function flushOutbox(db: Db, mailer: Mailer, opts: { baseUrl: strin
     .run();
   const waiting = db.select().from(outbox).where(and(isNull(outbox.sentAt), lt(outbox.attempts, MAX_ATTEMPTS))).all();
   let sent = 0, failed = 0;
-  const current = new Map(db.select().from(players).all().map((p) => [p.username, p.email]));
+  const current = new Map(db.select().from(players).all().map((p) => [p.username, p]));
+  const drop = (id: number, why: string) => db.update(outbox).set({ attempts: MAX_ATTEMPTS, lastError: why }).where(eq(outbox.id, id)).run();
   for (const m of waiting) {
     // The player may have cleared or changed his address since this was queued.
-    const to = current.get(m.toUsername);
-    if (!to) {
-      db.update(outbox).set({ attempts: MAX_ATTEMPTS, lastError: "Address removed, so dropped" }).where(eq(outbox.id, m.id)).run();
-      continue;
-    }
-    const text = [
-      ...m.body.split("\n").map((l) => (l.startsWith("/") ? base + l : l)),
+    const p = current.get(m.toUsername);
+    const confirming = m.dedupeKey?.startsWith(CONFIRM_KEY) ?? false;
+    if (!p?.email) { drop(m.id, "Address removed, so dropped"); continue; }
+    if (confirming && (p.email !== m.toEmail || CONFIRM_KEY + p.emailToken !== m.dedupeKey)) { drop(m.id, "No longer the address to confirm, so dropped"); continue; }
+    // A changed address gets nothing until it is confirmed; this waits for that, up to a day.
+    if (!confirming && !p.emailConfirmedAt) continue;
+    const to = p.email;
+    const body = m.body.split("\n").map((l) => (l.startsWith("/") ? base + l : l));
+    const text = (confirming ? body : [
+      ...body,
       "", "--",
       `Ohio Against The World match play. You get these because @${m.toUsername} has this address in his profile.`,
       `To stop them, clear it at ${base}/profile`,
-    ].join("\n");
+    ]).join("\n");
     try {
       await mailer.send({ to, subject: m.subject, text });
       db.update(outbox).set({ sentAt: new Date().toISOString(), toEmail: to, attempts: m.attempts + 1, lastError: null }).where(eq(outbox.id, m.id)).run();

@@ -50,6 +50,13 @@
       "when": 1797709313287,
       "tag": "0006_strong_argent",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797715206414,
+      "tag": "0007_acoustic_gateway",
+      "breakpoints": true
     }
   ]
 }
