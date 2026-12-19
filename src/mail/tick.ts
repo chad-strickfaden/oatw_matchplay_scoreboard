@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { loadAuthConfig } from "@/auth/config";
 import { getDb } from "@/db/client";
 import { flushOutbox, queueDefenseReminders, type Mailer } from "@/db/notify";
 import { getBoard } from "@/db/queries";
@@ -38,7 +39,7 @@ const EVERY_MS = 60_000;
 export function startMailTick() {
   const config = loadMailConfig();
   const g = globalThis as { __oatwMailTick?: ReturnType<typeof setInterval> };
-  if (process.env.OATW_DEMO_PASSCODE) {
+  if (loadAuthConfig().demoPasscode) {
     console.log("[mail] This is the demo site, so no notifications are sent.");
     return;
   }
