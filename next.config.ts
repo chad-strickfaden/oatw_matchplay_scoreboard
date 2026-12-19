@@ -6,6 +6,8 @@ const config: NextConfig = {
   // Native module: keep it out of the bundle.
   serverExternalPackages: ["better-sqlite3"],
   poweredByHeader: false,
+  // Dev server behind a proxy (a hosted preview): comma-separated hosts allowed to load dev resources.
+  allowedDevOrigins: (process.env.OATW_DEV_ORIGINS ?? "").split(",").filter(Boolean),
   // Scorecard photos come straight off a phone camera.
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
 };
