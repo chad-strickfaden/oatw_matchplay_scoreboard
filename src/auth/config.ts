@@ -68,6 +68,10 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
       if (passcode.length < 8) throw new ConfigError("OATW_DEMO_PASSCODE must be at least 8 characters");
       const secret = env.OATW_SESSION_SECRET ?? "";
       if (secret.length < 32) throw new ConfigError("The demo site needs OATW_SESSION_SECRET of at least 32 characters");
+      // The passcode and the session travel over this address.
+      if (env.NODE_ENV === "production" && !baseUrl.startsWith("https://")) {
+        throw new ConfigError("The demo site needs OATW_BASE_URL set to its public https:// address");
+      }
       return {
         ...base,
         demoPasscode: passcode,
