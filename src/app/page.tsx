@@ -75,7 +75,7 @@ export default async function Home() {
           <h3>You have been challenged <span className="badge warn">{needMe.length}</span></h3>
           {needMe.map((c) => (
             <article key={c.id} className="pending">
-              <p><strong>{sideLabel(c.side0)} called you out</strong> {c.beltName && <span className="badge">{c.beltName} title</span>}</p>
+              <p><strong>{sideLabel(c.side0)} called you out</strong> {c.beltName && <span className="badge">{c.beltName} title</span>}{c.tagFormat === "best_ball" ? " Best Ball" : c.tagFormat === "alt_shot" ? " Alternate Shot" : ""}</p>
               <p className="meta">Posted {fmtDay.format(new Date(c.postedAt))}</p>
               <form action={respond} className="actions">
                 <input type="hidden" name="challengeId" value={c.id} />

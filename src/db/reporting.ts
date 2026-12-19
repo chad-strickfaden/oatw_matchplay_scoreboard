@@ -16,6 +16,8 @@ export interface ReportableChallenge {
   format: string;
   beltId: string | null;
   beltName: string | null;
+  /** The challengers' pick for a tag match: best_ball or alt_shot. */
+  tagFormat: string | null;
   side0: Side[];
   side1: Side[];
   status: string;
@@ -63,6 +65,7 @@ function toReportable(db: Db, rows: (typeof challenges.$inferSelect)[]): Reporta
     format: c.format,
     beltId: c.beltId,
     beltName: c.beltId ? (beltName.get(c.beltId) ?? c.beltId) : null,
+    tagFormat: c.tagFormat,
     side0: sides(c.id, 0),
     side1: sides(c.id, 1),
     status: c.status,

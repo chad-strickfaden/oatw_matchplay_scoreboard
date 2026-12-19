@@ -17,6 +17,7 @@ export const metadata = { title: "Challenges | OATW Belt Tracker" };
 
 const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium" });
 const FORMAT = { singles: "Singles", tag: "Tag team", dual: "Dual" } as Record<string, string>;
+const TAG = { best_ball: " (Best Ball)", alt_shot: " (Alternate Shot)" } as Record<string, string>;
 const NOTICE: Record<string, string> = {
   posted: "Challenge posted. They will see it on the belt board and here until they accept or decline.",
   accepted: "Accepted. Play the match, then report the result.",
@@ -27,7 +28,7 @@ const NOTICE: Record<string, string> = {
 function Meta({ c }: { c: ReportableChallenge }) {
   return (
     <p className="meta">
-      {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
+      {FORMAT[c.format] ?? c.format}{TAG[c.tagFormat ?? ""] ?? ""}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
       {c.discourseUrl && <> · <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a></>}
     </p>
   );
@@ -159,7 +160,7 @@ export default async function ChallengesPage({
             <article key={c.id} className="pending">
               <Title c={c} />
               <p className="meta">
-                <span className="badge dim">{c.status}</span> {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
+                <span className="badge dim">{c.status}</span> {FORMAT[c.format] ?? c.format}{TAG[c.tagFormat ?? ""] ?? ""}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
                 {c.discourseUrl && <> · <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a></>}
               </p>
             </article>

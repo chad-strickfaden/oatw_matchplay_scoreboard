@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/auth/server";
 import { getDb } from "@/db/client";
-import { confirmMatch, disputeMatch, reportMatch, RuleError } from "@/db/matches";
+import { confirmMatch, disputeMatch, reportMatch, RuleError, type TagFormat } from "@/db/matches";
 import { getBeltHolders } from "@/db/queries";
 import { parseQuickReport, type QuickField, type QuickFields } from "@/domain/quickReport";
 import { getChallengeToReport } from "@/db/reporting";
@@ -58,6 +58,7 @@ export async function submitReport(_prev: ReportState, form: FormData): Promise<
       challengeId: challenge.id,
       format: challenge.format as Format,
       beltId: (challenge.beltId ?? undefined) as BeltId | undefined,
+      tagFormat: (challenge.tagFormat ?? undefined) as TagFormat | undefined,
       playedAt: parsed.value.playedAt,
       result: parsed.value.result,
       margin: parsed.value.margin,
