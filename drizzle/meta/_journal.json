@@ -43,6 +43,13 @@
       "when": 1797708566113,
       "tag": "0005_far_chamber",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797709313287,
+      "tag": "0006_strong_argent",
+      "breakpoints": true
     }
   ]
 }

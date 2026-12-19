@@ -30,7 +30,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
             <label className="field">
               <span>Email for notifications <em>(optional)</em></span>
               <input type="email" name="email" defaultValue={profile.email} maxLength={254} autoComplete="email" placeholder="you@example.com" />
-              <small>Only you and the site see this. Notifications aren&apos;t being sent yet; this is where they will go once they are.</small>
+              <small>Only you and the site see this. You get an email when you are challenged, when a result is reported for your match, and when the Commissioner rules or decides on your sign-up. Clear the box to stop them.</small>
             </label>
             <fieldset>
               <legend>Light or dark</legend>

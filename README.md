@@ -55,7 +55,18 @@ A group member's first sign-in is his sign-up: he is pending, and can look but n
 the Commissioner approves him under Sign-ups in the Commissioner panel (with a note on the fee).
 The Commissioner can also set a player inactive. In `fake` mode, pick "rookie" to try it.
 Each player has a profile page (his name in the header) with an email address for notifications
-and a Light/Dark choice; with no choice saved, the site follows his device. No email is sent yet.
+and a Light/Dark choice; with no choice saved, the site follows his device.
+
+## Email notifications
+
+A player who enters an address in his profile gets an email when he is challenged, when his
+challenge is answered, when a result is reported for his match, when a dispute on his match is
+ruled on, and when his sign-up is decided. A belt holder with a defense deadline is reminded at
+7 days and at 48 hours. The Commissioner is told about new sign-ups and disputes.
+
+Emails are queued in the `outbox` table with the event and sent within a minute. Sending is off
+until `OATW_SMTP_USER`, `OATW_SMTP_PASSWORD` and `OATW_BASE_URL` are set (see `.env.example`).
+A failed email is retried up to 5 times, and dropped if it could not be sent within a day.
 `OATW_AUTH` picks the mode (see `.env.example`):
 
 - `off` (default): no app login. Use it while authentik is the only gate.

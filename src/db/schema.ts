@@ -227,3 +227,22 @@ export const messageTemplates = sqliteTable("message_templates", {
   updatedAt: text("updated_at").notNull(),
   updatedBy: text("updated_by").notNull(),
 });
+
+/**
+ * Emails waiting to go out, and the ones already sent. Rows are written in the same transaction as
+ * the event they announce; the mail tick sends them. Only players who entered an address get a row.
+ */
+export const outbox = sqliteTable("outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Set for reminders, so the same reminder is never queued twice. */
+  dedupeKey: text("dedupe_key").unique(),
+  toUsername: text("to_username").notNull(),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  /** Plain text. A line starting with "/" is a path on this site; the sender makes it a full link. */
+  body: text("body").notNull(),
+  createdAt: text("created_at").notNull(),
+  sentAt: text("sent_at"),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+});
