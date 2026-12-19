@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { decodePayload, encodePayload } from "@/auth/discourseConnect";
-import { authConfig } from "@/auth/server";
+import { authConfig, FAKE_ROOKIE } from "@/auth/server";
 import { getDb } from "@/db/client";
 import { players } from "@/db/schema";
 
@@ -31,7 +31,8 @@ export function GET(req: NextRequest) {
     return new NextResponse("Unregistered return URL", { status: 400 });
   }
 
-  const names = [...getDb().select({ u: players.username }).from(players).all().map((r) => r.u), OUTSIDER];
+  const known = new Set(getDb().select({ u: players.username }).from(players).all().map((r) => r.u));
+  const names = [...new Set([...known, FAKE_ROOKIE, OUTSIDER])];
   const as = q.get("as");
   if (as !== null) {
     if (!names.includes(as)) return new NextResponse("Unknown user", { status: 400 });
@@ -53,7 +54,7 @@ export function GET(req: NextRequest) {
   const links = names
     .map((u) => {
       const next = new URLSearchParams({ sso: q.get("sso") ?? "", sig: q.get("sig") ?? "", as: u });
-      return `<li><a href="?${esc(next.toString())}">${esc(u)}</a>${u === OUTSIDER ? " (not in the group)" : ""}</li>`;
+      return `<li><a href="?${esc(next.toString())}">${esc(u)}</a>${u === OUTSIDER ? " (not in the group)" : u === FAKE_ROOKIE && !known.has(u) ? " (in the group, not signed up yet)" : ""}</li>`;
     })
     .join("");
   return new NextResponse(

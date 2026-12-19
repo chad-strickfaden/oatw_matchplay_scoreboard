@@ -6,6 +6,10 @@ import { COMMISSIONER } from "@/config/people";
 import { loadAuthConfig, type AuthConfig } from "./config";
 import { fetchGroupMembers, isGroupMember, sameUser } from "./groups";
 import { readSession, SESSION_COOKIE } from "./login";
+import { signUp, type PlayerStatus } from "@/db/signups";
+
+/** Fake Discourse only: a group member with no players row, for trying the sign-up flow. */
+export const FAKE_ROOKIE = "rookie";
 
 export const authConfig = (): AuthConfig => loadAuthConfig();
 
@@ -14,8 +18,9 @@ export function memberCheck(config: AuthConfig) {
   return (username: string) =>
     isGroupMember(username, async () => {
       if (config.mode === "fake") {
-        // The fake Discourse's group is the players table. The "outsider" user is not in it.
-        return getDb().select({ u: players.username }).from(players).all().map((r) => r.u);
+        // The fake Discourse's group is the players table plus "rookie", a member who has not
+        // signed up yet. The "outsider" user is not in it.
+        return [...getDb().select({ u: players.username }).from(players).all().map((r) => r.u), FAKE_ROOKIE];
       }
       return fetchGroupMembers({
         discourseUrl: config.discourseUrl,
@@ -26,17 +31,19 @@ export function memberCheck(config: AuthConfig) {
     });
 }
 
-/** Creates a players row on first login; never overwrites what the Commissioner has set. */
+/** A first login is the sign-up; never overwrites what the Commissioner has set. */
 export function ensurePlayer(username: string, displayName: string) {
-  const db = getDb();
-  const known = db.select().from(players).all().find((p) => sameUser(p.username, username));
-  if (!known) db.insert(players).values({ username, displayName }).run();
+  signUp(getDb(), { username, displayName, now: new Date() });
 }
 
 export interface Viewer {
   /** The player's canonical username (as stored), or null when auth is off. */
   username: string | null;
   isCommissioner: boolean;
+  /** Approved players can report and challenge. With auth off there is no player, so false. */
+  canPlay: boolean;
+  /** Null when auth is off or the player row is missing. */
+  status: PlayerStatus | null;
 }
 
 /**
@@ -45,12 +52,13 @@ export interface Viewer {
  */
 export async function requireViewer(): Promise<Viewer> {
   const config = authConfig();
-  if (config.mode === "off") return { username: null, isCommissioner: config.trustProxyCommissioner };
+  if (config.mode === "off") return { username: null, isCommissioner: config.trustProxyCommissioner, canPlay: false, status: null };
   const jar = await cookies();
   const username = readSession(config, jar.get(SESSION_COOKIE)?.value, Date.now());
   if (!username) redirect("/login");
   const stored = getDb().select().from(players).all().find((p) => sameUser(p.username, username));
-  return { username: stored?.username ?? username, isCommissioner: sameUser(username, COMMISSIONER) };
+  const status = (stored?.status as PlayerStatus | undefined) ?? null;
+  return { username: stored?.username ?? username, isCommissioner: sameUser(username, COMMISSIONER), canPlay: status === "approved", status };
 }
 
 

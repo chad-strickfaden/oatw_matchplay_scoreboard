@@ -68,3 +68,6 @@ export function listAudit(db: Db, limit = 50): AuditEntry[] {
 export function listPlayers(db: Db) {
   return db.select().from(players).all().sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
+
+/** Approved players: the ones who can be picked as an opponent or partner. */
+export const listActivePlayers = (db: Db) => listPlayers(db).filter((p) => p.status === "approved");

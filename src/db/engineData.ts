@@ -26,7 +26,8 @@ export function loadEngineInput(
 ): EngineInput {
   const config = opts.config ?? rules;
 
-  const playerRows = db.select().from(players).all();
+  // Sign-ups that were never approved have no matches and are not ranked.
+  const playerRows = db.select().from(players).all().filter((p) => p.status === "approved" || p.status === "inactive");
   const byMatch = group(db.select().from(matchPlayers).all(), (r) => r.matchId);
 
   const engineMatches: EngineMatch[] = [];

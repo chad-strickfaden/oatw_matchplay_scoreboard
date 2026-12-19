@@ -55,7 +55,8 @@ export default async function ChallengesPage({
   const recent = all.filter((c) => !["open", "accepted"].includes(c.status)).slice(0, 15);
 
   const holders = getBeltHolders(db);
-  const names = new Map(db.select().from(playersTable).all().map((p) => [p.username, p.displayName]));
+  const playerRows = db.select().from(playersTable).all();
+  const names = new Map(playerRows.map((p) => [p.username, p.displayName]));
   const beltRows = db.select().from(beltsTable).orderBy(beltsTable.sortOrder).all();
   const beltOptions: BeltOption[] = beltRows
     .filter((b) => (activeBelts() as readonly string[]).includes(b.id))
@@ -65,9 +66,9 @@ export default async function ChallengesPage({
       holders: holders[b.id]?.map((u) => names.get(u) ?? u) ?? null,
       tag: b.id.startsWith("tag"),
     }));
-  const playerOptions = [...names]
-    .filter(([u]) => u !== me)
-    .map(([username, displayName]) => ({ username, displayName }))
+  const playerOptions = playerRows
+    .filter((p) => p.username !== me && p.status === "approved")
+    .map(({ username, displayName }) => ({ username, displayName }))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
   const notice = Object.keys(NOTICE).find((k) => sp[k]);
@@ -103,6 +104,8 @@ export default async function ChallengesPage({
       <section className="panel">
         {me === null ? (
           <p className="meta">Sign-in is switched off on this server, so challenges can only be viewed. Posting needs login.</p>
+        ) : !viewer.canPlay ? (
+          <p className="meta">Only approved players can post a challenge.</p>
         ) : (
           <details open={sp.error !== undefined ? false : needMe.length === 0 && !notice}>
             <summary><h3 style={{ display: "inline" }}>Post a challenge</h3></summary>

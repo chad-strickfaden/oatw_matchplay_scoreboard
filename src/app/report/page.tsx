@@ -5,7 +5,7 @@ import Link from "next/link";
 import { requireViewer } from "@/auth/server";
 import { rules } from "@/config/rules";
 import { getDb } from "@/db/client";
-import { listPlayers } from "@/db/commissioner";
+import { listActivePlayers } from "@/db/commissioner";
 import { getBoard } from "@/db/queries";
 import {
   getReportableChallenges, getUnsettledMatches, listPostedResults,
@@ -79,6 +79,16 @@ export default async function ReportPage({
     );
   }
 
+  if (!viewer.canPlay) {
+    return (
+      <main>
+        {nav}
+        <h2>Report a result</h2>
+        <p className="meta">Only approved players can report a result.</p>
+      </main>
+    );
+  }
+
   const db = getDb();
   const now = new Date();
   const postsAtOnce = rules.verification.mode === "post_then_dispute";
@@ -87,7 +97,7 @@ export default async function ReportPage({
   const { needMe, waitingOnOthers } = getUnsettledMatches(db, viewer.username);
   const picked = challenges.find((c) => String(c.id) === sp.challenge);
   const myResults = listPostedResults(db, { player: viewer.username, limit: 10 });
-  const players = listPlayers(db).map((p) => ({ username: p.username, displayName: p.displayName }));
+  const players = listActivePlayers(db).map((p) => ({ username: p.username, displayName: p.displayName }));
   // Only the reporter gets the Discourse text for the result he just posted.
   const done = myResults.find((r) => String(r.matchId) === sp.done && r.reportedBy === viewer.username);
   const doneText = done ? matchMessage(db, done.matchId, authConfig().baseUrl) : null;
