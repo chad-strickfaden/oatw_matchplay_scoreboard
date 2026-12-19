@@ -50,6 +50,9 @@ describe("parseChallengeFields", () => {
 
   it("validates the post link, including the league's own board", () => {
     expect(errs(parseChallengeFields(f({ url: "" }), ctx()))).toHaveProperty("url");
+    // Under the live rules the post is optional: no link, no error, and a bad link is still refused.
+    expect(parseChallengeFields(f({ url: "" }), { ...ctx(), urlOptional: true })).toMatchObject({ ok: true, value: { discourseUrl: "" } });
+    expect(errs(parseChallengeFields(f({ url: "nope" }), { ...ctx(), urlOptional: true }))).toHaveProperty("url");
     expect(errs(parseChallengeFields(f({ url: "javascript:alert(1)" }), ctx()))).toHaveProperty("url");
     const need = ctx({ requiredOrigin: "https://board.test" });
     expect(parseChallengeFields(f(), need).ok).toBe(true);

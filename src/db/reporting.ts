@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "./client";
-import { disputeDeadline } from "./matches";
+import { disputeDeadline, postUrl } from "./matches";
 import { belts, challengePlayers, challenges, matchPlayers, matches, players } from "./schema";
 
 export interface Side {
@@ -10,7 +10,8 @@ export interface Side {
 
 export interface ReportableChallenge {
   id: number;
-  discourseUrl: string;
+  /** Null when the challenge was made on the site with no Discourse post. */
+  discourseUrl: string | null;
   postedAt: string;
   format: string;
   beltId: string | null;
@@ -57,7 +58,7 @@ function toReportable(db: Db, rows: (typeof challenges.$inferSelect)[]): Reporta
   const beltName = new Map(db.select().from(belts).all().map((b) => [b.id, b.name]));
   return rows.map((c) => ({
     id: c.id,
-    discourseUrl: c.discourseUrl,
+    discourseUrl: postUrl(c.discourseUrl),
     postedAt: c.postedAt,
     format: c.format,
     beltId: c.beltId,
@@ -195,4 +196,14 @@ export function listPostedResults(
       disputeBy: disputeDeadline(m.reportedAt),
     };
   });
+}
+
+/** Open challenges this player still has to accept or decline. */
+export function countChallengesWaitingOn(db: Db, username: string): number {
+  return db
+    .select({ id: challenges.id })
+    .from(challenges)
+    .innerJoin(challengePlayers, eq(challengePlayers.challengeId, challenges.id))
+    .where(and(eq(challenges.status, "open"), eq(challengePlayers.username, username), eq(challengePlayers.side, 1)))
+    .all().length;
 }

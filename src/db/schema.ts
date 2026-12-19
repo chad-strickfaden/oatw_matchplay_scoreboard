@@ -207,3 +207,11 @@ export const auditLog = sqliteTable("audit_log", {
   /** JSON: reason, before/after values. */
   detail: text("detail"),
 });
+
+/** Commissioner edits to the copy-and-paste Discourse messages. No row means the default wording. */
+export const messageTemplates = sqliteTable("message_templates", {
+  id: text("id").primaryKey(),
+  body: text("body").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+});

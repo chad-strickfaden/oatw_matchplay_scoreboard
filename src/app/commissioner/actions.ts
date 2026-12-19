@@ -9,6 +9,7 @@ import {
   editMatch, forceConfirmMatch, recordMissedDefense, RuleError, ruleOnDispute, setPlayerProfile, vacateBelt, voidMatch,
 } from "@/db/matches";
 import { matches } from "@/db/schema";
+import { setTemplate } from "@/db/templates";
 import { parseMatchEdit } from "@/domain/commissionerForms";
 import { etDay } from "@/domain/reportForm";
 import { eq } from "drizzle-orm";
@@ -19,15 +20,17 @@ const text = (f: FormData, k: string) => {
 };
 
 /** Runs one Commissioner action as the Commissioner and returns to the panel with the outcome. */
-async function act(okKey: string, run: (actor: string) => void): Promise<never> {
+async function act(okKey: string, run: (actor: string) => number | void, back = "/commissioner"): Promise<never> {
   const { actor } = await requireCommissionerViewer();
+  let id: number | void;
   try {
-    run(actor);
+    id = run(actor);
   } catch (e) {
-    if (e instanceof RuleError) redirect(`/commissioner?error=${encodeURIComponent(e.message)}`);
+    if (e instanceof RuleError) redirect(`${back}?error=${encodeURIComponent(e.message)}`);
     throw e;
   }
-  redirect(`/commissioner?ok=${okKey}`);
+  // The id lets the panel show the Discourse text for what was just recorded.
+  redirect(`${back}?ok=${okKey}${typeof id === "number" ? `&id=${id}` : ""}`);
 }
 
 const matchId = (f: FormData) => Number(text(f, "matchId"));
@@ -79,6 +82,13 @@ export async function missedDefenseAction(f: FormData): Promise<void> {
   await act("missed", (actor) => {
     const on = text(f, "playedOn");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || on > etDay(Date.now())) throw new RuleError("Pick the day the defense was due (not in the future)");
-    recordMissedDefense(getDb(), { belt: "world", contender: text(f, "contender"), playedAt: `${on}T16:00:00.000Z`, actor, now: new Date() });
+    return recordMissedDefense(getDb(), { belt: "world", contender: text(f, "contender"), playedAt: `${on}T16:00:00.000Z`, actor, now: new Date() });
   });
+}
+
+export async function templateAction(f: FormData): Promise<void> {
+  const reset = text(f, "reset") === "1";
+  await act(reset ? "reset" : "saved", (actor) => {
+    setTemplate(getDb(), { id: text(f, "id"), body: reset ? null : text(f, "body"), actor, now: new Date() });
+  }, "/commissioner/templates");
 }

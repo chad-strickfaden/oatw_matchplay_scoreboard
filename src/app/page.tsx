@@ -1,6 +1,8 @@
 import { getDb } from "@/db/client";
 import { getBoard } from "@/db/queries";
-import { listPostedResults } from "@/db/reporting";
+import Link from "next/link";
+import { listChallenges, listPostedResults } from "@/db/reporting";
+import { respond } from "./challenges/actions";
 import { resultLine, sideLabel } from "@/domain/reportForm";
 import { requireViewer } from "@/auth/server";
 import { SiteNav } from "./SiteNav";
@@ -55,6 +57,10 @@ export default async function Home() {
   const viewer = await requireViewer();
   const board = getBoard(getDb());
   const latest = listPostedResults(getDb(), { limit: 8 });
+  const challenges = listChallenges(getDb());
+  const me = viewer.username;
+  const needMe = challenges.filter((c) => c.status === "open" && c.side1.some((p) => p.username === me));
+  const live = challenges.filter((c) => (c.status === "open" || c.status === "accepted") && !needMe.includes(c)).slice(0, 8);
   const world = board.filter((c) => c.beltId === "world");
   const rest = board.filter((c) => c.beltId !== "world");
   return (
@@ -69,6 +75,38 @@ export default async function Home() {
       <section className="grid">
         {rest.map((c) => <Card key={c.beltId} card={c} />)}
       </section>
+      {needMe.length > 0 && (
+        <section className="panel">
+          <h3>You have been challenged <span className="badge warn">{needMe.length}</span></h3>
+          {needMe.map((c) => (
+            <article key={c.id} className="pending">
+              <p><strong>{sideLabel(c.side0)} called you out</strong> {c.beltName && <span className="badge">{c.beltName} title</span>}</p>
+              <p className="meta">Posted {fmtDay.format(new Date(c.postedAt))}</p>
+              <form action={respond} className="actions">
+                <input type="hidden" name="challengeId" value={c.id} />
+                <button type="submit" name="response" value="accepted" className="button">Accept</button>
+                <button type="submit" name="response" value="declined" className="button ghost">Decline</button>
+              </form>
+            </article>
+          ))}
+        </section>
+      )}
+      {live.length > 0 && (
+        <section className="panel">
+          <h3>Challenges</h3>
+          <ul className="results">
+            {live.map((c) => (
+              <li key={c.id}>
+                <strong>{sideLabel(c.side0)} vs {sideLabel(c.side1)}</strong>{" "}
+                {c.beltName && <span className="badge">{c.beltName} title</span>}{" "}
+                <span className="badge dim">{c.status === "accepted" ? "Accepted" : "Waiting for an answer"}</span>
+                <p className="meta">Posted {fmtDay.format(new Date(c.postedAt))}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="meta"><Link href="/challenges">All challenges, or post one →</Link></p>
+        </section>
+      )}
       {latest.length > 0 && (
         <section className="panel">
           <h3>Latest results</h3>

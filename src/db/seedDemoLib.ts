@@ -178,7 +178,7 @@ export function seedDemo(db: Db, o: DemoOptions): string {
 
   // A few disputes among the newest results: one open, one ruled to stand, one voided.
   const recent = db.select().from(matches).all()
-    .filter((m) => m.beltId === null && m.format === "singles")
+    .filter((m) => m.beltId === null && m.format === "singles" && m.result !== "halved")
     .sort((x, y) => y.id - x.id);
   const now = new Date(endMs).toISOString();
   const disputeOne = (m: (typeof recent)[number] | undefined, reason: string, ruling?: "stands" | "void", why = "") => {
@@ -190,9 +190,15 @@ export function seedDemo(db: Db, o: DemoOptions): string {
     disputeMatch(db, { matchId: m.id, by: other, reason, now: at(1) });
     if (ruling) ruleOnDispute(db, { matchId: m.id, actor: COMMISSIONER, ruling, reason: why, now: at(2) });
   };
-  disputeOne(recent[0], "I won this one 2&1, he has the result backwards.");
-  disputeOne(recent[1], "We agreed it was a practice round.", "stands", "Both players called it a ranked match on the first tee.");
-  disputeOne(recent[2], "This match was never played.", "void", "Reporter confirmed he entered the wrong opponent.");
+  // The open dispute has to read true: the loser says the reporter, who is down as the winner, has it backwards.
+  const reporterWon = (m: (typeof recent)[number]) =>
+    db.select().from(matchPlayers).where(eq(matchPlayers.matchId, m.id)).all()
+      .some((r) => r.username === m.reportedBy && r.side === (m.result === "side0" ? 0 : 1));
+  const backwards = recent.find(reporterWon);
+  disputeOne(backwards, "He has the winner backwards. I closed him out on 17.");
+  recent.splice(0, recent.length, ...recent.filter((m) => m !== backwards));
+  disputeOne(recent[0], "We agreed it was a practice round.", "stands", "Both players called it a ranked match on the first tee.");
+  disputeOne(recent[1], "This match was never played.", "void", "Reporter confirmed he entered the wrong opponent.");
 
   // Some posted challenges, to show the optional challenge board.
   const s = holdersAt(endMs);

@@ -1,3 +1,6 @@
+import { matchMessage } from "@/db/templates";
+import { CopyBlock } from "../CopyBlock";
+import { authConfig } from "@/auth/server";
 import Link from "next/link";
 import { requireViewer } from "@/auth/server";
 import { rules } from "@/config/rules";
@@ -85,12 +88,16 @@ export default async function ReportPage({
   const picked = challenges.find((c) => String(c.id) === sp.challenge);
   const myResults = listPostedResults(db, { player: viewer.username, limit: 10 });
   const players = listPlayers(db).map((p) => ({ username: p.username, displayName: p.displayName }));
+  // Only the reporter gets the Discourse text for the result he just posted.
+  const done = myResults.find((r) => String(r.matchId) === sp.done && r.reportedBy === viewer.username);
+  const doneText = done ? matchMessage(db, done.matchId, authConfig().baseUrl) : null;
   const belts = getBoard(db, now).map((b) => ({ id: b.beltId, name: b.name, holders: b.vacant ? null : b.holders.map((h) => h.username) }));
 
   return (
     <main>
       {nav}
       <h2>Report a result</h2>
+      {doneText && <CopyBlock text={doneText} />}
       {sp.done && (
         <p className="notice ok">
           {postsAtOnce
@@ -127,7 +134,7 @@ export default async function ReportPage({
             <h3>{versus(picked)}</h3>
             <p className="meta">
               {FORMAT[picked.format] ?? picked.format}{picked.beltName ? ` · ${picked.beltName} title` : ""} ·{" "}
-              <a href={picked.discourseUrl} target="_blank" rel="noopener noreferrer">Challenge post</a>
+              {picked.discourseUrl && <a href={picked.discourseUrl} target="_blank" rel="noopener noreferrer">Challenge post</a>}
             </p>
             <ReportForm
               challengeId={picked.id}

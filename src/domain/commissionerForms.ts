@@ -73,6 +73,7 @@ export function describeAudit(a: { action: string; targetType: string; targetId:
       const parts = Object.keys(after).map((k) => `${k}: ${String(before[k] ?? "none")} → ${String(after[k] ?? "none")}`);
       return `Changed @${a.targetId} (${parts.join(", ")}).`;
     }
+    case "set_template": return d.after == null ? `Reset the "${a.targetId}" message template to the default.` : `Changed the "${a.targetId}" message template.`;
     default: return `${a.action} on ${a.targetType} ${a.targetId}.${reason}`;
   }
 }

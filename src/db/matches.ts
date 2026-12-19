@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { activeBelts, rules, type BeltId } from "@/config/rules";
 import { isRegion } from "@/config/regions";
@@ -62,9 +63,16 @@ const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString());
 // Challenges
 // ---------------------------------------------------------------------------
 
+/**
+ * A challenge made on the site with no Discourse post. The column is required and unique, so
+ * these store this prefix plus a random id; postUrl() turns it back into "no post".
+ */
+const NO_POST = "no-post:";
+export const postUrl = (stored: string): string | null => (stored.startsWith(NO_POST) ? null : stored);
+
 export interface NewChallenge {
-  /** The Discourse post. No post, no points. */
-  discourseUrl: string;
+  /** The Discourse post. Required when rules.requireChallenge is on ("no post, no points"). */
+  discourseUrl?: string;
   postedAt: string;
   format: Format;
   beltId?: BeltId;
@@ -113,11 +121,17 @@ function checkBeltChallenge(db: Db, c: Pick<NewChallenge, "beltId" | "format" | 
 }
 
 export function createChallenge(db: Db, c: NewChallenge): number {
-  try {
-    const url = new URL(c.discourseUrl);
-    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
-  } catch {
-    throw new RuleError("A challenge needs the URL of its Discourse post");
+  let discourseUrl: string;
+  if (!c.discourseUrl && !rules.requireChallenge) {
+    discourseUrl = `${NO_POST}${randomUUID()}`;
+  } else {
+    try {
+      const url = new URL(c.discourseUrl ?? "");
+      if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
+      discourseUrl = c.discourseUrl as string;
+    } catch {
+      throw new RuleError("A challenge needs the URL of its Discourse post");
+    }
   }
   checkSides(db, c.format, c.side0, c.side1);
   checkTagFormat(c.format, c.tagFormat);
@@ -126,13 +140,13 @@ export function createChallenge(db: Db, c: NewChallenge): number {
   checkBeltChallenge(db, c);
 
   return db.transaction((tx) => {
-    if (tx.select().from(challenges).where(eq(challenges.discourseUrl, c.discourseUrl)).get()) {
+    if (tx.select().from(challenges).where(eq(challenges.discourseUrl, discourseUrl)).get()) {
       throw new RuleError("That Discourse post is already a challenge");
     }
     const row = tx
       .insert(challenges)
       .values({
-        discourseUrl: c.discourseUrl, postedAt: c.postedAt, format: c.format,
+        discourseUrl, postedAt: c.postedAt, format: c.format,
         beltId: c.beltId ?? null, tagFormat: c.tagFormat ?? null, forced: c.forced ?? false, deadlineAt: c.deadlineAt ?? null,
         createdBy: c.createdBy,
       })
