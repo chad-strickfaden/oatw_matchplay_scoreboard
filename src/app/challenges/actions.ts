@@ -7,7 +7,7 @@ import { createChallenge, respondToChallenge, RuleError, withdrawChallenge } fro
 import { getBeltHolders } from "@/db/queries";
 import { parseChallengeFields, type ChallengeField } from "@/domain/challengeForm";
 import { etDay } from "@/domain/reportForm";
-import type { BeltId } from "@/config/rules";
+import { rules, type BeltId } from "@/config/rules";
 
 export interface ChallengeState {
   errors: Partial<Record<ChallengeField | "form", string>>;
@@ -37,6 +37,7 @@ export async function submitChallenge(_prev: ChallengeState, form: FormData): Pr
     belts: getBeltHolders(db, now),
     nowMs: now.getTime(),
     today: etDay(now),
+    urlOptional: !rules.requireChallenge,
     requiredOrigin: config.mode === "discourse" ? new URL(config.discourseUrl).origin : undefined,
   });
   if (!parsed.ok) return fail(parsed.errors);
@@ -45,9 +46,10 @@ export async function submitChallenge(_prev: ChallengeState, form: FormData): Pr
     return fail({ form: "Pick best ball or alternate shot. The challengers choose the format for a Tag Team title match." });
   }
 
+  let id: number;
   try {
-    createChallenge(db, {
-      discourseUrl: parsed.value.discourseUrl,
+    id = createChallenge(db, {
+      discourseUrl: parsed.value.discourseUrl || undefined,
       postedAt: parsed.value.postedAt,
       format: parsed.value.format,
       beltId: parsed.value.beltId as BeltId | undefined,
@@ -62,7 +64,7 @@ export async function submitChallenge(_prev: ChallengeState, form: FormData): Pr
     console.error("challenge failed", e);
     return fail({ form: "Something went wrong saving that challenge. Nothing was recorded." });
   }
-  redirect("/challenges?posted=1");
+  redirect(`/challenges?posted=${id}`);
 }
 
 /** Runs a challenge action as the signed-in player and sends them back with the outcome. */

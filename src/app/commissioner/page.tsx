@@ -1,3 +1,7 @@
+import { matchMessage, vacateMessage } from "@/db/templates";
+import { CopyBlock } from "../CopyBlock";
+import Link from "next/link";
+import { authConfig } from "@/auth/server";
 import { requireCommissionerViewer } from "@/auth/server";
 import { REGIONS } from "@/config/regions";
 import { getDb } from "@/db/client";
@@ -92,6 +96,12 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
   const heldBelts = Object.entries(holders).filter(([, h]) => h);
   const world = holders.world;
   const note = Object.keys(OK).find((k) => sp.ok === k);
+  const justId = Number(sp.id);
+  const { baseUrl } = authConfig();
+  const announce = !Number.isInteger(justId) ? null
+    : sp.ok === "missed" ? matchMessage(db, justId, baseUrl)
+    : sp.ok === "vacated" ? vacateMessage(db, justId, baseUrl)
+    : null;
 
   return (
     <main>
@@ -99,7 +109,9 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
       <h2>Commissioner</h2>
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {note && <p className="notice ok">{OK[note]}</p>}
+      {announce && <CopyBlock text={announce} label="Paste this into the Discourse thread to announce it:" />}
       <p className="meta">Every action here is written to the audit log at the bottom with who did it and why.</p>
+      <p><Link href="/commissioner/templates">Message templates →</Link> <span className="meta">Reword the copy-and-paste text for the Discourse thread.</span></p>
 
       <section className="panel" id="disputes">
         <h3>Disputes {disputes.length > 0 && <span className="badge warn">{disputes.length}</span>}</h3>

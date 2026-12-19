@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { requireViewer } from "@/auth/server";
-import { activeBelts } from "@/config/rules";
+import { authConfig, requireViewer } from "@/auth/server";
+import { activeBelts, rules } from "@/config/rules";
+import { challengeMessage } from "@/db/templates";
+import { CopyBlock } from "../CopyBlock";
 import { getDb } from "@/db/client";
 import { getBeltHolders } from "@/db/queries";
 import { listChallenges, type ReportableChallenge } from "@/db/reporting";
@@ -16,7 +18,7 @@ export const metadata = { title: "Challenges | OATW Belt Tracker" };
 const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium" });
 const FORMAT = { singles: "Singles", tag: "Tag team", dual: "Dual" } as Record<string, string>;
 const NOTICE: Record<string, string> = {
-  posted: "Challenge posted. They have to accept or decline.",
+  posted: "Challenge posted. They will see it on the belt board and here until they accept or decline.",
   accepted: "Accepted. Play the match, then report the result.",
   declined: "Declined.",
   withdrawn: "Challenge withdrawn.",
@@ -25,8 +27,8 @@ const NOTICE: Record<string, string> = {
 function Meta({ c }: { c: ReportableChallenge }) {
   return (
     <p className="meta">
-      {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))} ·{" "}
-      <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a>
+      {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
+      {c.discourseUrl && <> · <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a></>}
     </p>
   );
 }
@@ -69,6 +71,9 @@ export default async function ChallengesPage({
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
   const notice = Object.keys(NOTICE).find((k) => sp[k]);
+  // Only the challenging side gets the Discourse text for the challenge it just posted.
+  const posted = all.find((c) => String(c.id) === sp.posted && mine(c.side0));
+  const postedText = posted ? challengeMessage(db, posted.id, authConfig().baseUrl) : null;
 
   return (
     <main>
@@ -76,6 +81,7 @@ export default async function ChallengesPage({
       <h2>Challenges</h2>
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {notice && <p className="notice ok">{NOTICE[notice]}</p>}
+      {postedText && <CopyBlock text={postedText} />}
 
       {needMe.length > 0 && (
         <section className="panel">
@@ -100,7 +106,7 @@ export default async function ChallengesPage({
         ) : (
           <details open={sp.error !== undefined ? false : needMe.length === 0 && !notice}>
             <summary><h3 style={{ display: "inline" }}>Post a challenge</h3></summary>
-            <ChallengeForm belts={beltOptions} players={playerOptions} today={etDay(Date.now())} />
+            <ChallengeForm belts={beltOptions} players={playerOptions} today={etDay(Date.now())} urlOptional={!rules.requireChallenge} />
           </details>
         )}
       </section>
@@ -127,6 +133,12 @@ export default async function ChallengesPage({
             <article key={c.id} className="pending">
               <Title c={c} />
               <Meta c={c} />
+              {mine(c.side0) && (
+                <details>
+                  <summary>Text for the Discourse thread</summary>
+                  <CopyBlock text={challengeMessage(db, c.id, authConfig().baseUrl) ?? ""} label="Paste this into the Discourse thread:" />
+                </details>
+              )}
               {(mine(c.side0) || viewer.isCommissioner) && (
                 <form action={withdraw}>
                   <input type="hidden" name="challengeId" value={c.id} />
@@ -145,8 +157,8 @@ export default async function ChallengesPage({
             <article key={c.id} className="pending">
               <Title c={c} />
               <p className="meta">
-                <span className="badge dim">{c.status}</span> {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))} ·{" "}
-                <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a>
+                <span className="badge dim">{c.status}</span> {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
+                {c.discourseUrl && <> · <a href={c.discourseUrl} target="_blank" rel="noopener noreferrer">Post</a></>}
               </p>
             </article>
           ))}

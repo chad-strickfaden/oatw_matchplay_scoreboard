@@ -21,6 +21,8 @@ export interface ChallengeContext {
   requiredOrigin?: string;
   /** Today in Eastern time (YYYY-MM-DD). */
   today: string;
+  /** The Discourse post link may be left out (challenges are optional under the live rules). */
+  urlOptional?: boolean;
 }
 
 export interface ParsedChallenge {
@@ -28,6 +30,7 @@ export interface ParsedChallenge {
   beltId?: string;
   side0: string[];
   side1: string[];
+  /** Empty when the challenge has no Discourse post. */
   discourseUrl: string;
   postedAt: string;
 }
@@ -80,7 +83,9 @@ export function parseChallengeFields(f: ChallengeFields, ctx: ChallengeContext):
   }
 
   let discourseUrl = "";
-  try {
+  if (ctx.urlOptional && !f.url.trim()) {
+    // No post yet: the site hands the challenger text to paste on the board.
+  } else try {
     const u = new URL(f.url.trim());
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
     if (ctx.requiredOrigin && u.origin !== ctx.requiredOrigin) {

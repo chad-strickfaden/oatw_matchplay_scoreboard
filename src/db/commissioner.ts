@@ -1,3 +1,4 @@
+import { postUrl } from "./matches";
 import { desc } from "drizzle-orm";
 import type { Db } from "./client";
 import { auditLog, belts, challenges, matchPlayers, matches, players } from "./schema";
@@ -29,7 +30,7 @@ export function listAdminMatches(db: Db, limit = 40): AdminMatch[] {
   const nameOf = new Map(db.select().from(players).all().map((p) => [p.username, p.displayName]));
   const beltName = new Map(db.select().from(belts).all().map((b) => [b.id, b.name]));
   const mp = db.select().from(matchPlayers).all();
-  const url = new Map(db.select().from(challenges).all().map((c) => [c.id, c.discourseUrl]));
+  const url = new Map(db.select().from(challenges).all().map((c) => [c.id, postUrl(c.discourseUrl)]));
   return rows.map((m) => {
     const side = (n: number) =>
       mp.filter((r) => r.matchId === m.id && r.side === n)

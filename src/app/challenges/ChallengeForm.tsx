@@ -20,7 +20,7 @@ const empty: ChallengeState = {
   values: { belt: "", format: "singles", partner: "", opp1: "", opp2: "", url: "", postedOn: "" },
 };
 
-export function ChallengeForm({ belts, players, today }: { belts: BeltOption[]; players: PlayerOption[]; today: string }) {
+export function ChallengeForm({ belts, players, today, urlOptional }: { belts: BeltOption[]; players: PlayerOption[]; today: string; urlOptional: boolean }) {
   const [state, action, pending] = useActionState(submitChallenge, empty);
   const { errors, values } = state;
   const [belt, setBelt] = useState(values.belt);
@@ -41,6 +41,22 @@ export function ChallengeForm({ belts, players, today }: { belts: BeltOption[]; 
       </select>
       {err(name as keyof typeof errors)}
     </label>
+  );
+
+  const post = (
+    <>
+      <label className="field">
+        <span>Link to your Discourse post</span>
+        <input type="url" name="url" required={!urlOptional} placeholder="https://…" defaultValue={values.url} />
+        {err("url")}
+        {!urlOptional && <small>Post the challenge on the board and tag them first.</small>}
+      </label>
+      <label className="field">
+        <span>Date posted</span>
+        <input type="date" name="postedOn" required max={today} defaultValue={values.postedOn || today} />
+        {err("postedOn")}
+      </label>
+    </>
   );
 
   return (
@@ -91,18 +107,13 @@ export function ChallengeForm({ belts, players, today }: { belts: BeltOption[]; 
         </>
       )}
 
-      <label className="field">
-        <span>Link to your Discourse post</span>
-        <input type="url" name="url" required placeholder="https://…" defaultValue={values.url} />
-        {err("url")}
-        <small>Post the challenge on the board and tag them first.</small>
-      </label>
-
-      <label className="field">
-        <span>Date posted</span>
-        <input type="date" name="postedOn" required max={today} defaultValue={values.postedOn || today} />
-        {err("postedOn")}
-      </label>
+      {urlOptional ? (
+        <details open={Boolean(errors.url || errors.postedOn || values.url)}>
+          <summary>Already posted it on the board? <em>(optional)</em></summary>
+          {post}
+        </details>
+      ) : post}
+      {urlOptional && <p className="meta">They will see it here. After you post it, you get text to paste into the Discourse thread if you want it there too.</p>}
 
       <button type="submit" className="button" disabled={pending}>{pending ? "Sending…" : "Post challenge"}</button>
     </form>
