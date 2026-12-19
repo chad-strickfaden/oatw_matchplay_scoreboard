@@ -27,12 +27,14 @@ npm run typecheck
 its own file, and start the server with the same two variables:
 
 ```sh
-export OATW_DB_PATH=./data/demo.db OATW_STARTING_SINCE=2024-12-01T05:00:00Z
+export OATW_DB_PATH=~/oatw-demo/demo.db OATW_UPLOAD_DIR=~/oatw-demo/scorecards OATW_STARTING_SINCE=2024-12-01T05:00:00Z
 npm run db:demo
 OATW_AUTH=fake OATW_BASE_URL=http://localhost:3000 npm run dev
 ```
 
-Delete `data/demo.db*` to rebuild it. Never point this at the real database.
+Delete `~/oatw-demo` to rebuild it. Never point this at the real database. Keep the demo database
+outside the repository folder: `next dev` watches the folder, and a database inside it can make the
+page reload over and over.
 
 ## Points engine
 
