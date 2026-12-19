@@ -36,6 +36,13 @@
       "when": 1797696974196,
       "tag": "0004_milky_jack_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797708566113,
+      "tag": "0005_far_chamber",
+      "breakpoints": true
     }
   ]
 }

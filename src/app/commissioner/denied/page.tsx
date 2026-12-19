@@ -7,8 +7,7 @@ export default async function Denied() {
   const viewer = await requireViewer();
   return (
     <main>
-      <SiteNav current="belts" viewer={viewer} />
-      <h2>Commissioner only</h2>
+      <SiteNav current="none" viewer={viewer} title="Commissioner only" />
       <p className="notice">This page is for the Commissioner.</p>
     </main>
   );

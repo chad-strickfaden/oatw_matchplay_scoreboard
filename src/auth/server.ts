@@ -9,6 +9,7 @@ import { readSession, SESSION_COOKIE } from "./login";
 import { signUp, type PlayerStatus } from "@/db/signups";
 
 /** Fake Discourse only: a group member with no players row, for trying the sign-up flow. */
+import { isTheme, type Theme } from "@/db/profile";
 export const FAKE_ROOKIE = "rookie";
 
 export const authConfig = (): AuthConfig => loadAuthConfig();
@@ -44,6 +45,8 @@ export interface Viewer {
   canPlay: boolean;
   /** Null when auth is off or the player row is missing. */
   status: PlayerStatus | null;
+  /** The mode he picked. Null follows his device. */
+  theme: Theme | null;
 }
 
 /**
@@ -52,13 +55,23 @@ export interface Viewer {
  */
 export async function requireViewer(): Promise<Viewer> {
   const config = authConfig();
-  if (config.mode === "off") return { username: null, isCommissioner: config.trustProxyCommissioner, canPlay: false, status: null };
+  if (config.mode === "off") return { username: null, isCommissioner: config.trustProxyCommissioner, canPlay: false, status: null, theme: null };
   const jar = await cookies();
   const username = readSession(config, jar.get(SESSION_COOKIE)?.value, Date.now());
   if (!username) redirect("/login");
   const stored = getDb().select().from(players).all().find((p) => sameUser(p.username, username));
   const status = (stored?.status as PlayerStatus | undefined) ?? null;
-  return { username: stored?.username ?? username, isCommissioner: sameUser(username, COMMISSIONER), canPlay: status === "approved", status };
+  return { username: stored?.username ?? username, isCommissioner: sameUser(username, COMMISSIONER), canPlay: status === "approved", status, theme: isTheme(stored?.theme) ? stored.theme : null };
+}
+
+/** For the layout: the signed-in player's mode, without sending anyone to log in. */
+export async function readTheme(): Promise<Theme | null> {
+  const config = authConfig();
+  if (config.mode === "off") return null;
+  const username = readSession(config, (await cookies()).get(SESSION_COOKIE)?.value, Date.now());
+  if (!username) return null;
+  const stored = getDb().select().from(players).all().find((p) => sameUser(p.username, username));
+  return isTheme(stored?.theme) ? stored.theme : null;
 }
 
 

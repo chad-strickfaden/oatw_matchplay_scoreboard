@@ -18,6 +18,10 @@ export const players = sqliteTable("players", {
   signedUpAt: text("signed_up_at"),
   /** The Commissioner's note on the fee, e.g. "Venmo 12/20". */
   paidNote: text("paid_note"),
+  /** light | dark. Null follows the device's setting. */
+  theme: text("theme"),
+  /** Where the player wants notifications sent. His own to set; null until he enters one. */
+  email: text("email"),
 });
 
 export const belts = sqliteTable("belts", {

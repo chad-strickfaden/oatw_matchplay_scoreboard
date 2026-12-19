@@ -109,8 +109,7 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
 
   return (
     <main>
-      <SiteNav current="commissioner" viewer={viewer} />
-      <h2>Commissioner</h2>
+      <SiteNav current="commissioner" viewer={viewer} title="Commissioner" />
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {note && <p className="notice ok">{OK[note]}</p>}
       {announce && <CopyBlock text={announce} label="Paste this into the Discourse thread to announce it:" />}
