@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Viewer } from "@/auth/server";
+import { authConfig, type Viewer } from "@/auth/server";
 import { getDb } from "@/db/client";
 import { countChallengesWaitingOn } from "@/db/reporting";
 import { countPendingSignups, type PlayerStatus } from "@/db/signups";
@@ -71,6 +71,7 @@ export function SiteNav({ current, viewer, title, tag, big }: { current: Page; v
         </div>
       )}
     </Masthead>
+    {authConfig().demoPasscode && <p className="notice" role="note"><strong>Demo.</strong> Every match, result and ranking here is made up for testing. Nothing you do here counts, and no email is sent.</p>}
     {viewer.status && viewer.status !== "approved" && <p className="notice" role="status">{NOT_PLAYING[viewer.status]}</p>}
     </>
   );

@@ -2,9 +2,13 @@
  * Auth settings from environment variables. Secrets never live in the repo.
  *
  *   OATW_AUTH=off        no app login (today: protected by authentik in front)
- *   OATW_AUTH=fake       local fake Discourse for development (refused in production)
+ *   OATW_AUTH=fake       local fake Discourse for development. In production it is refused unless
+ *                        OATW_DEMO_PASSCODE is set: that is the demo site, where a tester types
+ *                        the passcode and then picks a name.
  *   OATW_AUTH=discourse  real DiscourseConnect
  */
+
+import { createHmac } from "node:crypto";
 
 export type AuthMode = "off" | "fake" | "discourse";
 
@@ -32,6 +36,8 @@ export interface AuthConfig {
    * in front (authentik) already limits it to them. Never set this on a site others can reach.
    */
   trustProxyCommissioner: boolean;
+  /** Set only on the demo site (OATW_AUTH=fake with OATW_DEMO_PASSCODE): needed before picking a name. */
+  demoPasscode: string | null;
 }
 
 type Env = Record<string, string | undefined>;
@@ -49,6 +55,7 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
     apiUsername: env.DISCOURSE_API_USERNAME ?? "system",
     secureCookies: baseUrl.startsWith("https://"),
     trustProxyCommissioner: mode === "off" && env.OATW_TRUST_PROXY_COMMISSIONER === "true",
+    demoPasscode: null,
   };
 
   if (mode === "off") {
@@ -56,8 +63,23 @@ export function loadAuthConfig(env: Env = process.env): AuthConfig {
   }
 
   if (mode === "fake") {
+    const passcode = env.OATW_DEMO_PASSCODE?.trim();
+    if (passcode) {
+      if (passcode.length < 8) throw new ConfigError("OATW_DEMO_PASSCODE must be at least 8 characters");
+      const secret = env.OATW_SESSION_SECRET ?? "";
+      if (secret.length < 32) throw new ConfigError("The demo site needs OATW_SESSION_SECRET of at least 32 characters");
+      return {
+        ...base,
+        demoPasscode: passcode,
+        sessionSecret: secret,
+        discourseUrl: `${baseUrl}/dev/discourse`,
+        // Never the well-known development secret: it would let anyone forge a login past the passcode.
+        ssoSecret: createHmac("sha256", secret).update("oatw demo sso").digest("hex"),
+        apiKey: "",
+      };
+    }
     if (env.NODE_ENV === "production") {
-      throw new ConfigError("OATW_AUTH=fake is for development only and is refused in production");
+      throw new ConfigError("OATW_AUTH=fake is refused in production unless OATW_DEMO_PASSCODE is set (the demo site)");
     }
     return {
       ...base,
