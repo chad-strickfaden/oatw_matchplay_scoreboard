@@ -78,8 +78,7 @@ export default async function ChallengesPage({
 
   return (
     <main>
-      <SiteNav current="challenges" viewer={viewer} />
-      <h2>Challenges</h2>
+      <SiteNav current="challenges" viewer={viewer} title="Challenges" />
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {notice && <p className="notice ok">{NOTICE[notice]}</p>}
       {postedText && <CopyBlock text={postedText} />}

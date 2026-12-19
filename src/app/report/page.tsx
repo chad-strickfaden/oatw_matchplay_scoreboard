@@ -67,13 +67,12 @@ export default async function ReportPage({
 }) {
   const viewer = await requireViewer();
   const sp = await searchParams;
-  const nav = <SiteNav current="report" viewer={viewer} />;
+  const nav = <SiteNav current="report" viewer={viewer} title="Report a result" />;
 
   if (!viewer.username) {
     return (
       <main>
         {nav}
-        <h2>Report a result</h2>
         <p className="notice">Sign-in is switched off on this server, so there is no way to tell who is reporting. Results can only be reported once login is on.</p>
       </main>
     );
@@ -83,7 +82,6 @@ export default async function ReportPage({
     return (
       <main>
         {nav}
-        <h2>Report a result</h2>
         <p className="meta">Only approved players can report a result.</p>
       </main>
     );
@@ -106,7 +104,6 @@ export default async function ReportPage({
   return (
     <main>
       {nav}
-      <h2>Report a result</h2>
       {doneText && <CopyBlock text={doneText} />}
       {sp.done && (
         <p className="notice ok">

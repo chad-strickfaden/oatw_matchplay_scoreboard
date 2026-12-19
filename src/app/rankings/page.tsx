@@ -77,12 +77,7 @@ export default async function RankingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <main>
-      <SiteNav current="rankings" viewer={viewer} />
-      <header className="hero">
-        <p className="kicker">Ohio Against The World</p>
-        <h1 style={{ fontSize: "clamp(2.5rem, 9vw, 5rem)" }}>Rankings</h1>
-        <p className="tag">{view.countingNote}</p>
-      </header>
+      <SiteNav current="rankings" viewer={viewer} title="Rankings" tag={view.countingNote} big />
 
       <nav className="filters" aria-label="Filter by region">
         {view.filters.map((f) => (

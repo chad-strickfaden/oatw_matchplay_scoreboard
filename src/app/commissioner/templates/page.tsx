@@ -16,8 +16,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
 
   return (
     <main>
-      <SiteNav current="commissioner" viewer={viewer} />
-      <h2>Message templates</h2>
+      <SiteNav current="commissioner" viewer={viewer} title="Message templates" />
       <p className="meta"><Link href="/commissioner">← Commissioner panel</Link></p>
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {sp.ok && <p className="notice ok">{sp.ok === "reset" ? "Back to the default wording." : "Template saved."}</p>}

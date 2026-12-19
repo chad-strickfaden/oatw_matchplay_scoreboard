@@ -1,3 +1,4 @@
+import { Masthead } from "../../SiteNav";
 const MESSAGES: Record<string, { title: string; body: string }> = {
   not_member: {
     title: "Not in the club",
@@ -23,12 +24,9 @@ export default async function LoginError({ searchParams }: { searchParams: Promi
   const msg = MESSAGES[reason ?? ""] ?? MESSAGES.bad_response!;
   return (
     <main>
-      <header className="hero">
-        <p className="kicker">Ohio Against The World</p>
-        <h1 style={{ fontSize: "clamp(2rem, 8vw, 4rem)" }}>{msg.title}</h1>
-        <p className="tag">{msg.body}</p>
-        <p><a className="button" href="/login">Sign in with the board</a></p>
-      </header>
+      <Masthead title={msg.title} />
+      <p>{msg.body}</p>
+      <p><a className="button" href="/login">Sign in with the board</a></p>
     </main>
   );
 }

@@ -65,12 +65,7 @@ export default async function Home() {
   const rest = board.filter((c) => c.beltId !== "world");
   return (
     <main>
-      <SiteNav current="belts" viewer={viewer} />
-      <header className="hero">
-        <p className="kicker">Ohio Against The World</p>
-        <h1>The Belts</h1>
-        <p className="tag">Be weird. Be cut throat.</p>
-      </header>
+      <SiteNav current="belts" viewer={viewer} title="The Belts" tag="Be weird. Be cut throat." big />
       {world.map((c) => <Card key={c.beltId} card={c} />)}
       <section className="grid">
         {rest.map((c) => <Card key={c.beltId} card={c} />)}
