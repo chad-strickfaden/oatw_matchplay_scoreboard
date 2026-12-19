@@ -4,7 +4,26 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import * as schema from "./schema";
+import { count } from "drizzle-orm";
+import { loadAuthConfig } from "@/auth/config";
+import { rules } from "@/config/rules";
+import { saveScorecard } from "@/storage/scorecards";
+import { seedDemo } from "./seedDemoLib";
 import { seedIfEmpty } from "./seedLib";
+
+// A 1x1 PNG stands in for every title-match scorecard in the demo.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
+/** On the demo site, an empty database gets the invented seasons. A database with matches is left alone. */
+function seedDemoSite(db: Db) {
+  if (!loadAuthConfig().demoPasscode) return;
+  if ((db.select({ n: count() }).from(schema.matches).get()?.n ?? 0) > 0) return;
+  console.log("[demo]", seedDemo(db, {
+    start: rules.startingChampionsSince,
+    end: new Date().toISOString(),
+    scorecardPath: saveScorecard(new Uint8Array(PIXEL)),
+  }));
+}
 
 export function openDb(path = process.env.OATW_DB_PATH ?? "./data/oatw.db") {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -23,6 +42,7 @@ export function getDb(): Db {
     const db = openDb();
     migrate(db, { migrationsFolder: process.env.OATW_MIGRATIONS ?? "./drizzle" });
     seedIfEmpty(db);
+    seedDemoSite(db);
     g.__oatwDb = db;
   }
   return g.__oatwDb;

@@ -38,6 +38,10 @@ const EVERY_MS = 60_000;
 export function startMailTick() {
   const config = loadMailConfig();
   const g = globalThis as { __oatwMailTick?: ReturnType<typeof setInterval> };
+  if (process.env.OATW_DEMO_PASSCODE) {
+    console.log("[mail] This is the demo site, so no notifications are sent.");
+    return;
+  }
   if (!config) {
     console.log("[mail] Email is not set up (OATW_SMTP_USER, OATW_SMTP_PASSWORD, OATW_BASE_URL), so no notifications are sent.");
     return;

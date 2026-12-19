@@ -72,7 +72,11 @@ A failed email is retried up to 5 times, and dropped if it could not be sent wit
 - `off` (default): no app login. Use it while authentik is the only gate.
 - `fake`: a local fake Discourse at `/dev/discourse` that speaks the real signed protocol.
   Run `OATW_AUTH=fake npm run dev`, then pick a user (including an "outsider" who is not in
-  the group). Refused when `NODE_ENV=production`.
+  the group). Refused when `NODE_ENV=production`, unless `OATW_DEMO_PASSCODE` is set: that is
+  the demo site for beta testers. A tester types the passcode and picks a name, an empty database
+  is filled with invented seasons from `OATW_STARTING_SINCE` to today, a banner says the data is
+  made up, and no email is sent. It also needs `OATW_SESSION_SECRET` (32+ chars). Start the real
+  site on a fresh database, never on the demo's.
 - `discourse`: the real thing. Needs `OATW_BASE_URL`, `OATW_SESSION_SECRET` (32+ chars),
   `DISCOURSE_URL`, `DISCOURSE_SSO_SECRET` and `DISCOURSE_API_KEY`. The board's admin must enable
   the DiscourseConnect provider, register this site's URL and secret, and create a read-only

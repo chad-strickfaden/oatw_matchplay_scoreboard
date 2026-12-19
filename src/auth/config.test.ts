@@ -17,7 +17,18 @@ describe("loadAuthConfig", () => {
     const c = loadAuthConfig({ OATW_AUTH: "fake" });
     expect(c.discourseUrl).toBe("http://localhost:3000/dev/discourse");
     expect(c.secureCookies).toBe(false);
+    expect(c.demoPasscode).toBeNull();
     expect(() => loadAuthConfig({ OATW_AUTH: "fake", NODE_ENV: "production" })).toThrow(/production/);
+  });
+  it("the demo site is fake mode in production behind a passcode, with its own signing secret", () => {
+    const demo = { OATW_AUTH: "fake", NODE_ENV: "production", OATW_BASE_URL: "https://oatw.example.com", OATW_SESSION_SECRET: "x".repeat(32), OATW_DEMO_PASSCODE: "roost-2027" };
+    const c = loadAuthConfig(demo);
+    expect(c).toMatchObject({ mode: "fake", demoPasscode: "roost-2027", secureCookies: true, discourseUrl: "https://oatw.example.com/dev/discourse" });
+    expect(c.ssoSecret).toHaveLength(64);
+    expect(c.ssoSecret).not.toBe("dev-only-sso-secret");
+    expect(() => loadAuthConfig({ ...demo, OATW_DEMO_PASSCODE: "short" })).toThrow(/8 characters/);
+    expect(() => loadAuthConfig({ ...demo, OATW_SESSION_SECRET: "short" })).toThrow(/32/);
+    expect(loadAuthConfig({ ...real, OATW_DEMO_PASSCODE: "roost-2027" }).demoPasscode).toBeNull();
   });
   it("discourse mode needs every secret and a long session secret", () => {
     expect(() => loadAuthConfig({ OATW_AUTH: "discourse" })).toThrow(/DISCOURSE_SSO_SECRET/);
