@@ -1,7 +1,7 @@
 const MESSAGES: Record<string, { title: string; body: string }> = {
   not_member: {
     title: "Not in the club",
-    body: "You're signed in to the board, but you're not in the OhioAgainstTheWorld group. Ask the Commissioner to add you.",
+    body: "You're signed in to the board, but you're not in the OhioAgainstTheWorld group. Join the group on the board, then sign in here to sign up.",
   },
   expired: {
     title: "That login timed out",

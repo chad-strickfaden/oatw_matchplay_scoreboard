@@ -51,6 +51,9 @@ per-match breakdown, belt holders and data warnings. Nothing is stored as a runn
 ## Login (DiscourseConnect)
 
 Players sign in with their OATW Discourse account; the app never sees a password.
+A group member's first sign-in is his sign-up: he is pending, and can look but not play, until
+the Commissioner approves him under Sign-ups in the Commissioner panel (with a note on the fee).
+The Commissioner can also set a player inactive. In `fake` mode, pick "rookie" to try it.
 `OATW_AUTH` picks the mode (see `.env.example`):
 
 - `off` (default): no app login. Use it while authentik is the only gate.

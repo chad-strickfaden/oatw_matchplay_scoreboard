@@ -12,7 +12,7 @@ import { belts as beltsTable } from "@/db/schema";
 import { describeAudit } from "@/domain/commissionerForms";
 import { etDay, resultLine, sideLabel } from "@/domain/reportForm";
 import { SiteNav } from "../SiteNav";
-import { editAction, forceConfirmAction, rulingAction, missedDefenseAction, playerAction, vacateAction, voidAction } from "./actions";
+import { deactivateAction, reactivateAction, editAction, forceConfirmAction, rulingAction, missedDefenseAction, playerAction, signupAction, vacateAction, voidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Commissioner | OATW Belt Tracker" };
@@ -22,6 +22,7 @@ const stamp = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", d
 const OK: Record<string, string> = {
   voided: "Match voided.", confirmed: "Match confirmed.", edited: "Match edited.",
   player: "Player updated.", vacated: "Belt vacated.", missed: "Missed defense recorded.", ruled: "Ruling recorded.",
+  signup_approve: "Player approved.", signup_decline: "Sign-up declined.", signup_deactivate: "Player set as inactive.", signup_reactivate: "Player is active again.",
 };
 const STATE_LABEL = { confirmed: "Posted", waiting: "Waiting on players", voided: "Voided" } as const;
 
@@ -89,6 +90,9 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
   const matches = listAdminMatches(db);
   const disputes = listPostedResults(db, { disputedOnly: true, limit: 50 });
   const players = listPlayers(db);
+  const signups = players.filter((p) => p.status === "pending").sort((a, b) => (a.signedUpAt ?? "").localeCompare(b.signedUpAt ?? ""));
+  const declined = players.filter((p) => p.status === "declined");
+  const roster = players.filter((p) => p.status === "approved" || p.status === "inactive");
   const audit = listAudit(db);
   const holders = getBeltHolders(db);
   const names = new Map(players.map((p) => [p.username, p.displayName]));
@@ -112,6 +116,35 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
       {announce && <CopyBlock text={announce} label="Paste this into the Discourse thread to announce it:" />}
       <p className="meta">Every action here is written to the audit log at the bottom with who did it and why.</p>
       <p><Link href="/commissioner/templates">Message templates →</Link> <span className="meta">Reword the copy-and-paste text for the Discourse thread.</span></p>
+
+      <section className="panel" id="signups">
+        <h3>Sign-ups {signups.length > 0 && <span className="badge warn">{signups.length}</span>}</h3>
+        <p className="meta">A group member signs up by signing in for the first time. He can't play until you approve him.</p>
+        {signups.length === 0 && <p className="meta">Nobody is waiting.</p>}
+        {signups.map((p) => (
+          <form key={p.username} action={signupAction} className="playerrow">
+            <input type="hidden" name="username" value={p.username} />
+            <span className="uname">@{p.username}</span>
+            <span className="meta">{p.signedUpAt ? `signed up ${day.format(new Date(p.signedUpAt))}` : ""}</span>
+            <input type="text" name="paidNote" maxLength={200} placeholder="Fee note, e.g. Venmo 12/20" aria-label={`Fee note for ${p.username}`} />
+            <button type="submit" name="decision" value="approve" className="button">Paid, approve</button>
+            <button type="submit" name="decision" value="decline" className="button ghost">Decline</button>
+          </form>
+        ))}
+        {declined.length > 0 && (
+          <details>
+            <summary className="meta">Declined ({declined.length})</summary>
+            {declined.map((p) => (
+              <form key={p.username} action={signupAction} className="playerrow">
+                <input type="hidden" name="username" value={p.username} />
+                <span className="uname">@{p.username}</span>
+                <input type="text" name="paidNote" maxLength={200} placeholder="Fee note" aria-label={`Fee note for ${p.username}`} />
+                <button type="submit" name="decision" value="approve" className="button ghost">Approve after all</button>
+              </form>
+            ))}
+          </details>
+        )}
+      </section>
 
       <section className="panel" id="disputes">
         <h3>Disputes {disputes.length > 0 && <span className="badge warn">{disputes.length}</span>}</h3>
@@ -178,7 +211,7 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
 
       <section className="panel" id="players">
         <h3>Players</h3>
-        {players.map((p) => (
+        {roster.map((p) => (
           <form key={p.username} action={playerAction} className="playerrow">
             <input type="hidden" name="username" value={p.username} />
             <span className="uname">@{p.username}</span>
@@ -188,6 +221,10 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
               {Object.entries(REGIONS).map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
             </select>
             <button type="submit" className="button ghost">Save</button>
+            {p.status === "inactive"
+              ? <><span className="badge dim">Inactive</span><button type="submit" formAction={reactivateAction} className="button ghost">Make active</button></>
+              : p.username !== viewer.actor && <button type="submit" formAction={deactivateAction} className="button ghost">Make inactive</button>}
+            {p.paidNote && <span className="meta">Fee: {p.paidNote}</span>}
           </form>
         ))}
       </section>

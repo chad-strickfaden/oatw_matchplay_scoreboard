@@ -73,6 +73,10 @@ export function describeAudit(a: { action: string; targetType: string; targetId:
       const parts = Object.keys(after).map((k) => `${k}: ${String(before[k] ?? "none")} → ${String(after[k] ?? "none")}`);
       return `Changed @${a.targetId} (${parts.join(", ")}).`;
     }
+    case "player_approve": return `Approved @${a.targetId} to play.${typeof d.paidNote === "string" ? ` Fee: ${d.paidNote}` : ""}`;
+    case "player_decline": return `Declined @${a.targetId}'s sign-up.`;
+    case "player_deactivate": return `Set @${a.targetId} as inactive.`;
+    case "player_reactivate": return `Set @${a.targetId} as active again.`;
     case "set_template": return d.after == null ? `Reset the "${a.targetId}" message template to the default.` : `Changed the "${a.targetId}" message template.`;
     default: return `${a.action} on ${a.targetType} ${a.targetId}.${reason}`;
   }

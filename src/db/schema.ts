@@ -10,6 +10,14 @@ export const players = sqliteTable("players", {
   region: text("region"),
   /** Official GHIN Handicap Index, locked on the 1st of each month. Null until entered. */
   handicapIndexTenths: integer("handicap_index_tenths"),
+  /**
+   * pending | approved | declined | inactive. A first login signs a group member up as pending;
+   * only approved players can play. Seeded and pre-existing players are approved.
+   */
+  status: text("status").notNull().default("approved"),
+  signedUpAt: text("signed_up_at"),
+  /** The Commissioner's note on the fee, e.g. "Venmo 12/20". */
+  paidNote: text("paid_note"),
 });
 
 export const belts = sqliteTable("belts", {

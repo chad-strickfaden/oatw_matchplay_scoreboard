@@ -1,5 +1,6 @@
 "use server";
 
+import { decideSignup, type SignupDecision } from "@/db/signups";
 import { redirect } from "next/navigation";
 import { requireCommissionerViewer } from "@/auth/server";
 import type { BeltId } from "@/config/rules";
@@ -72,6 +73,17 @@ export async function playerAction(f: FormData): Promise<void> {
     });
   });
 }
+
+const decide = async (f: FormData, decision: SignupDecision) =>
+  act(`signup_${decision}`, (actor) =>
+    decideSignup(getDb(), { username: text(f, "username"), decision, paidNote: text(f, "paidNote"), actor, now: new Date() }));
+
+export async function signupAction(f: FormData): Promise<void> {
+  await decide(f, text(f, "decision") as SignupDecision);
+}
+// A button with its own formAction can't carry a name, so these two get an action each.
+export async function deactivateAction(f: FormData): Promise<void> { await decide(f, "deactivate"); }
+export async function reactivateAction(f: FormData): Promise<void> { await decide(f, "reactivate"); }
 
 export async function vacateAction(f: FormData): Promise<void> {
   await act("vacated", (actor) =>

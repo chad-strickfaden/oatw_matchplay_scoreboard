@@ -48,9 +48,9 @@ function checkSides(db: Db, format: Format, side0: string[], side1: string[]) {
   const all = [...side0, ...side1];
   if (new Set(all).size !== all.length) throw new RuleError("A player can only appear once");
   for (const u of all) {
-    if (!db.select().from(players).where(eq(players.username, u)).get()) {
-      throw new RuleError(`Unknown player @${u}`);
-    }
+    const p = db.select().from(players).where(eq(players.username, u)).get();
+    if (!p) throw new RuleError(`Unknown player @${u}`);
+    if (p.status !== "approved") throw new RuleError(`@${u} is not an approved player`);
   }
 }
 
