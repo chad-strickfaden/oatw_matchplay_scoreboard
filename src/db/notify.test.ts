@@ -48,6 +48,12 @@ describe("email notifications", () => {
     expect(got[0]!.body).toContain("until Jan 12, 2027 to dispute it");
   });
 
+  it("tells the other side about a forfeit too", () => {
+    email(B);
+    reportMatch(db, { format: "singles", playedAt: now, result: "side0", forfeit: "forfeit", side0: [A], side1: [B], reportedBy: A, now });
+    expect(mail()[0]!.body).toContain(`@${A} beat @${B} by forfeit`);
+  });
+
   it("tells the Commissioner about a dispute and a sign-up, and the players about the ruling", () => {
     email(A); email(B); email(COMMISSIONER);
     const matchId = reportMatch(db, { format: "singles", playedAt: now, result: "side0", side0: [A], side1: [B], reportedBy: A, now });

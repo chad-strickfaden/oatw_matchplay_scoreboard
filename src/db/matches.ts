@@ -345,10 +345,10 @@ export function reportMatch(db: Db, m: NewMatch): number {
     } else {
       settleConfirmation(tx, row.id, now);
     }
-    if (!m.forfeit) {
+    if (m.forfeit !== "missed_defense") {
       const line = m.result === "halved"
         ? `${names(m.side0)} and ${names(m.side1)} halved`
-        : `${names(m.result === "side0" ? m.side0 : m.side1)} beat ${names(m.result === "side0" ? m.side1 : m.side0)}${m.margin ? ` ${m.margin}` : ""}`;
+        : `${names(m.result === "side0" ? m.side0 : m.side1)} beat ${names(m.result === "side0" ? m.side1 : m.side0)}${m.forfeit ? " by forfeit" : m.margin ? ` ${m.margin}` : ""}`;
       const posted = rules.verification.mode === "post_then_dispute";
       queueEmail(tx, {
         to: [...m.side0, ...m.side1].filter((u) => u !== m.reportedBy), now,
