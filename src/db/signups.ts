@@ -3,6 +3,7 @@ import { COMMISSIONER } from "@/config/people";
 import type { Db } from "./client";
 import { getStandings } from "./engineData";
 import { RuleError } from "./matches";
+import { queueEmail, toCommissioner } from "./notify";
 import { auditLog, players } from "./schema";
 
 export const PLAYER_STATUSES = ["pending", "approved", "declined", "inactive"] as const;
@@ -22,6 +23,12 @@ export function signUp(db: Db, args: { username: string; displayName: string; no
   db.insert(players)
     .values({ username: args.username, displayName: args.displayName || args.username, status, signedUpAt: iso(args.now) })
     .run();
+  if (status === "pending") {
+    toCommissioner(db, {
+      now: args.now, subject: `@${args.username} signed up`,
+      lines: [`@${args.username} signed up and is waiting for your approval.`, "", "Approve or decline here:", "/commissioner#signups"],
+    });
+  }
   return status;
 }
 
@@ -61,6 +68,15 @@ export function decideSignup(
     const set: { status: PlayerStatus; paidNote?: string } = { status: step.to };
     if (args.decision === "approve" && note) set.paidNote = note;
     tx.update(players).set(set).where(eq(players.username, p.username)).run();
+    if (args.decision === "approve" || args.decision === "decline") {
+      queueEmail(tx, {
+        to: [p.username], now: args.now, key: `signup:${args.decision}:${iso(args.now)}`,
+        subject: args.decision === "approve" ? "You're in: your sign-up was approved" : "Your sign-up was declined",
+        lines: args.decision === "approve"
+          ? ["The Commissioner approved your sign-up. You can report results and post challenges now.", "", "Report a result:", "/report"]
+          : ["The Commissioner declined your sign-up. Talk to him if that's a mistake."],
+      });
+    }
     tx.insert(auditLog)
       .values({
         at: iso(args.now),

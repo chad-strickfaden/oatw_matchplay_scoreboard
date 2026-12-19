@@ -18,6 +18,7 @@ ENV NODE_ENV=production \
     OATW_MIGRATIONS=/app/drizzle
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
 COPY --from=build --chown=node:node /app/node_modules/better-sqlite3/prebuilds ./node_modules/better-sqlite3/prebuilds
 COPY --chown=node:node deploy/healthcheck.mjs ./healthcheck.mjs

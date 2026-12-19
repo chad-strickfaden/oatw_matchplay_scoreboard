@@ -7,6 +7,7 @@ import { canChallengeForBelt, type TitleMatchRecord } from "@/engine/eligibility
 import type { Format } from "@/engine/types";
 import type { Db, DbLike } from "./client";
 import { getStandings } from "./engineData";
+import { etDayOf, names, queueEmail, toCommissioner } from "./notify";
 import {
   auditLog,
   challengePlayers,
@@ -154,6 +155,12 @@ export function createChallenge(db: Db, c: NewChallenge): number {
       .get();
     c.side0.forEach((u) => tx.insert(challengePlayers).values({ challengeId: row.id, username: u, side: 0 }).run());
     c.side1.forEach((u) => tx.insert(challengePlayers).values({ challengeId: row.id, username: u, side: 1 }).run());
+    const what = c.beltId ? "a title match" : c.format === "tag" ? "a tag match" : "a match";
+    queueEmail(tx, {
+      to: c.side1, now: c.now ?? new Date(),
+      subject: `${names(c.side0)} challenged you`,
+      lines: [`${names(c.side0)} challenged ${names(c.side1)} to ${what}.`, "", "Accept or decline here:", "/challenges"],
+    });
     return row.id;
   });
 }
@@ -216,6 +223,15 @@ export function respondToChallenge(
       .set({ status: args.response, respondedAt: iso(args.now) })
       .where(eq(challenges.id, ch.id))
       .run();
+    const challengers = tx.select().from(challengePlayers)
+      .where(and(eq(challengePlayers.challengeId, ch.id), eq(challengePlayers.side, 0))).all().map((r) => r.username);
+    queueEmail(tx, {
+      to: challengers, now: args.now,
+      subject: `${names(challenged)} ${args.response} your challenge`,
+      lines: args.response === "accepted"
+        ? [`${names(challenged)} accepted your challenge. Play it, then report the result here:`, "/report"]
+        : [`${names(challenged)} declined your challenge.`, "", "All challenges:", "/challenges"],
+    });
   });
 }
 
@@ -329,6 +345,23 @@ export function reportMatch(db: Db, m: NewMatch): number {
     } else {
       settleConfirmation(tx, row.id, now);
     }
+    if (!m.forfeit) {
+      const line = m.result === "halved"
+        ? `${names(m.side0)} and ${names(m.side1)} halved`
+        : `${names(m.result === "side0" ? m.side0 : m.side1)} beat ${names(m.result === "side0" ? m.side1 : m.side0)}${m.margin ? ` ${m.margin}` : ""}`;
+      const posted = rules.verification.mode === "post_then_dispute";
+      queueEmail(tx, {
+        to: [...m.side0, ...m.side1].filter((u) => u !== m.reportedBy), now,
+        subject: `@${m.reportedBy} reported a result for your match`,
+        lines: [
+          `@${m.reportedBy} reported: ${line}${m.beltId ? " (title match)" : ""}, played ${etDayOf(m.playedAt)}.`,
+          posted
+            ? `It counts now. If it is wrong, you have until ${etDayOf(disputeDeadline(now))} to dispute it here:`
+            : "It counts once everyone in the match confirms it. Confirm it here:",
+          "/report",
+        ],
+      });
+    }
     return row.id;
   });
 }
@@ -387,6 +420,10 @@ export function disputeMatch(db: Db, args: { matchId: number; by: string; reason
       throw new RuleError(`The ${rules.verification.disputeDays} days to dispute this result are over`);
     }
     tx.update(matches).set({ disputedAt: now, disputedBy: args.by, disputeReason: reason }).where(eq(matches.id, m.id)).run();
+    toCommissioner(tx, {
+      now, subject: `@${args.by} disputed a result`,
+      lines: [`@${args.by} disputed the result @${m.reportedBy} reported (match #${m.id}):`, reason, "", "Rule on it here:", "/commissioner"],
+    });
   });
 }
 
@@ -437,6 +474,14 @@ export function ruleOnDispute(
         ...(args.ruling === "void" && !m.voidedAt ? { voidedAt: now, voidedBy: args.actor, voidReason: args.reason } : {}),
       })
       .where(eq(matches.id, m.id)).run();
+    queueEmail(tx, {
+      to: tx.select().from(matchPlayers).where(eq(matchPlayers.matchId, m.id)).all().map((r) => r.username), now,
+      subject: args.ruling === "stands" ? "Dispute ruling: the result stands" : "Dispute ruling: the match is void",
+      lines: [
+        `The Commissioner ruled on the result @${m.disputedBy} disputed (match #${m.id}): ${args.ruling === "stands" ? "it stands" : "the match is void and no longer counts"}.`,
+        `His reason: ${args.reason.trim()}`, "", "The rankings:", "/rankings",
+      ],
+    });
     audit(tx, { at: now, actor: args.actor, action: "rule_on_dispute", targetType: "match", targetId: m.id, detail: { ruling: args.ruling, reason: args.reason, disputedBy: m.disputedBy, dispute: m.disputeReason } });
   });
 }
