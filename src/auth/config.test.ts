@@ -28,6 +28,8 @@ describe("loadAuthConfig", () => {
     expect(c.ssoSecret).not.toBe("dev-only-sso-secret");
     expect(() => loadAuthConfig({ ...demo, OATW_DEMO_PASSCODE: "short" })).toThrow(/8 characters/);
     expect(() => loadAuthConfig({ ...demo, OATW_SESSION_SECRET: "short" })).toThrow(/32/);
+    expect(() => loadAuthConfig({ ...demo, OATW_BASE_URL: undefined })).toThrow(/https/);
+    expect(() => loadAuthConfig({ ...demo, OATW_BASE_URL: "http://oatw.example.com" })).toThrow(/https/);
     expect(loadAuthConfig({ ...real, OATW_DEMO_PASSCODE: "roost-2027" }).demoPasscode).toBeNull();
   });
   it("discourse mode needs every secret and a long session secret", () => {
