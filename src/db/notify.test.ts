@@ -99,6 +99,18 @@ describe("sending", () => {
     expect(sentTo[0]!.text).toContain("clear it at https://oatw.example/profile");
   });
 
+  it("uses the player's address at sending time, and drops mail once he clears it", async () => {
+    email(B);
+    challenge();
+    setOwnProfile(db, { username: B, email: "new@example.com" });
+    await flushOutbox(db, ok, { baseUrl: "https://x", now: new Date(now) });
+    expect(sentTo.map((m) => m.to)).toEqual(["new@example.com"]);
+    createChallenge(db, { postedAt: now, format: "singles", side0: ["wreckhockey"], side1: [B], createdBy: "wreckhockey", now });
+    setOwnProfile(db, { username: B, email: "" });
+    expect(await flushOutbox(db, ok, { baseUrl: "https://x", now: new Date(now) })).toEqual({ sent: 0, failed: 0 });
+    expect(sentTo).toHaveLength(1);
+  });
+
   it("retries a failure, gives up after 5 tries, and drops mail older than a day", async () => {
     email(B);
     challenge();

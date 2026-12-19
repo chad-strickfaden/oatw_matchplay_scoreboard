@@ -87,7 +87,14 @@ export async function flushOutbox(db: Db, mailer: Mailer, opts: { baseUrl: strin
     .run();
   const waiting = db.select().from(outbox).where(and(isNull(outbox.sentAt), lt(outbox.attempts, MAX_ATTEMPTS))).all();
   let sent = 0, failed = 0;
+  const current = new Map(db.select().from(players).all().map((p) => [p.username, p.email]));
   for (const m of waiting) {
+    // The player may have cleared or changed his address since this was queued.
+    const to = current.get(m.toUsername);
+    if (!to) {
+      db.update(outbox).set({ attempts: MAX_ATTEMPTS, lastError: "Address removed, so dropped" }).where(eq(outbox.id, m.id)).run();
+      continue;
+    }
     const text = [
       ...m.body.split("\n").map((l) => (l.startsWith("/") ? base + l : l)),
       "", "--",
@@ -95,8 +102,8 @@ export async function flushOutbox(db: Db, mailer: Mailer, opts: { baseUrl: strin
       `To stop them, clear it at ${base}/profile`,
     ].join("\n");
     try {
-      await mailer.send({ to: m.toEmail, subject: m.subject, text });
-      db.update(outbox).set({ sentAt: new Date().toISOString(), attempts: m.attempts + 1, lastError: null }).where(eq(outbox.id, m.id)).run();
+      await mailer.send({ to, subject: m.subject, text });
+      db.update(outbox).set({ sentAt: new Date().toISOString(), toEmail: to, attempts: m.attempts + 1, lastError: null }).where(eq(outbox.id, m.id)).run();
       sent++;
     } catch (e) {
       db.update(outbox).set({ attempts: m.attempts + 1, lastError: String(e instanceof Error ? e.message : e).slice(0, 300) }).where(eq(outbox.id, m.id)).run();
