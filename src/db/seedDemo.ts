@@ -9,7 +9,7 @@ import { seedIfEmpty } from "./seedLib";
  * Fills an empty database with two invented seasons. Run it with the same OATW_DB_PATH and
  * OATW_STARTING_SINCE as the server that will show it:
  *
- *   OATW_DB_PATH=./data/demo.db OATW_STARTING_SINCE=2024-12-01T05:00:00Z npm run db:demo
+ *   OATW_DB_PATH=~/oatw-demo/demo.db OATW_STARTING_SINCE=2024-12-01T05:00:00Z npm run db:demo
  */
 if (!process.env.OATW_STARTING_SINCE) {
   console.error("Set OATW_STARTING_SINCE to the first day of the demo (two seasons back), e.g. 2024-12-01T05:00:00Z");
