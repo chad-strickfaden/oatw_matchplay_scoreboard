@@ -13,7 +13,7 @@ import { seedIfEmpty } from "./seedLib";
 import { useConfirmFlow } from "./testRules";
 import { auditLog, challenges, matches, players } from "./schema";
 
-// Seeded players: strickfaden (Commissioner), wreckhockey (World champ), AZacOfAllTrades (tag
+// Seeded players: persistentlyoverpar (Commissioner), wreckhockey (World champ), AZacOfAllTrades (tag
 // champ with wreckhockey), methridge, cussingmussel, spicychimis.
 let db: Db;
 beforeEach(() => {
@@ -108,14 +108,14 @@ describe("reporting and confirming", () => {
   });
 
   it("four-player matches need all four to confirm", () => {
-    const sides = { side0: ["methridge", "spicychimis"], side1: ["cussingmussel", "strickfaden"] };
+    const sides = { side0: ["methridge", "spicychimis"], side1: ["cussingmussel", "persistentlyoverpar"] };
     const c = accepted({ format: "dual", ...sides });
     const id = reportMatch(db, report(c, { format: "dual", ...sides }));
     for (const u of ["spicychimis", "cussingmussel"]) {
       confirmMatch(db, { matchId: id, by: u, now: "2027-01-06T00:00:00Z" });
       expect(matchRow(id).confirmedAt).toBeNull();
     }
-    confirmMatch(db, { matchId: id, by: "strickfaden", now: "2027-01-06T01:00:00Z" });
+    confirmMatch(db, { matchId: id, by: "persistentlyoverpar", now: "2027-01-06T01:00:00Z" });
     expect(matchRow(id).confirmedAt).not.toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("reporting and confirming", () => {
   it("only the Commissioner can record a missed defense, and it needs no confirmation", () => {
     const missed: NewMatch = {
       format: "singles", beltId: "world", playedAt: "2027-02-01T00:00:00Z", result: "side1", forfeit: "missed_defense",
-      side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "strickfaden", now: "2027-02-01T00:00:00Z",
+      side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "persistentlyoverpar", now: "2027-02-01T00:00:00Z",
     };
     expect(err(() => reportMatch(db, { ...missed, reportedBy: "wreckhockey" }))).toMatch(/Commissioner/);
     const id = reportMatch(db, missed);
@@ -148,14 +148,14 @@ describe("Commissioner actions are audited", () => {
     const id = unconfirmed();
     confirmMatch(db, { matchId: id, by: "cussingmussel", now: "2027-01-06T00:00:00Z" });
     expect(err(() => voidMatch(db, { matchId: id, actor: "methridge", reason: "x", now: "2027-01-07T00:00:00Z" }))).toMatch(/Commissioner/);
-    expect(err(() => voidMatch(db, { matchId: id, actor: "strickfaden", reason: " ", now: "2027-01-07T00:00:00Z" }))).toMatch(/reason/);
+    expect(err(() => voidMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: " ", now: "2027-01-07T00:00:00Z" }))).toMatch(/reason/);
     expect(getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).players.find((p) => p.username === "methridge")?.points).toBe(2);
 
-    voidMatch(db, { matchId: id, actor: "strickfaden", reason: "wrong course", now: "2027-01-07T00:00:00Z" });
-    expect(matchRow(id)).toMatchObject({ voidedBy: "strickfaden", voidReason: "wrong course" });
+    voidMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: "wrong course", now: "2027-01-07T00:00:00Z" });
+    expect(matchRow(id)).toMatchObject({ voidedBy: "persistentlyoverpar", voidReason: "wrong course" });
     expect(getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).players.find((p) => p.username === "methridge")?.points ?? 0).toBe(0);
     expect(log()).toHaveLength(1);
-    expect(log()[0]).toMatchObject({ action: "void_match", actor: "strickfaden", targetId: String(id) });
+    expect(log()[0]).toMatchObject({ action: "void_match", actor: "persistentlyoverpar", targetId: String(id) });
     expect(err(() => confirmMatch(db, { matchId: id, by: "cussingmussel", now: "2027-01-08T00:00:00Z" }))).toMatch(/already confirmed|voided/);
   });
 
@@ -164,18 +164,18 @@ describe("Commissioner actions are audited", () => {
     const before = getStandings(db, { asOf: "2027-02-01T00:00:00Z" });
     expect(before.players.find((p) => p.username === "methridge")?.points ?? 0).toBe(0); // unconfirmed scores nothing
     expect(err(() => forceConfirmMatch(db, { matchId: id, actor: "cussingmussel", reason: "r", now: "2027-01-09T00:00:00Z" }))).toMatch(/Commissioner/);
-    forceConfirmMatch(db, { matchId: id, actor: "strickfaden", reason: "opponent unresponsive", now: "2027-01-09T00:00:00Z" });
-    expect(matchRow(id)).toMatchObject({ forceConfirmedBy: "strickfaden" });
+    forceConfirmMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: "opponent unresponsive", now: "2027-01-09T00:00:00Z" });
+    expect(matchRow(id)).toMatchObject({ forceConfirmedBy: "persistentlyoverpar" });
     const s = getStandings(db, { asOf: "2027-02-01T00:00:00Z" });
     expect(s.players.find((p) => p.username === "methridge")?.points).toBe(2);
     expect(log().map((a) => a.action)).toEqual(["force_confirm_match"]);
-    expect(err(() => forceConfirmMatch(db, { matchId: id, actor: "strickfaden", reason: "r", now: "2027-01-10T00:00:00Z" }))).toMatch(/already confirmed/);
+    expect(err(() => forceConfirmMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: "r", now: "2027-01-10T00:00:00Z" }))).toMatch(/already confirmed/);
   });
 
   it("edit: keeps before and after values in the log", () => {
     const id = unconfirmed();
-    expect(err(() => editMatch(db, { matchId: id, actor: "strickfaden", reason: "r", changes: {}, now: "2027-01-09T00:00:00Z" }))).toMatch(/Nothing/);
-    editMatch(db, { matchId: id, actor: "strickfaden", reason: "score typo", changes: { result: "side1", margin: "1 up" }, now: "2027-01-09T00:00:00Z" });
+    expect(err(() => editMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: "r", changes: {}, now: "2027-01-09T00:00:00Z" }))).toMatch(/Nothing/);
+    editMatch(db, { matchId: id, actor: "persistentlyoverpar", reason: "score typo", changes: { result: "side1", margin: "1 up" }, now: "2027-01-09T00:00:00Z" });
     expect(matchRow(id)).toMatchObject({ result: "side1", margin: "1 up" });
     const detail = JSON.parse(log()[0]!.detail!);
     expect(detail).toEqual({ reason: "score typo", before: { result: "side0", margin: null }, after: { result: "side1", margin: "1 up" } });
@@ -213,7 +213,7 @@ describe("feeding the points engine", () => {
     db.update(players).set({ region: "northeast" }).where(eq(players.username, "methridge")).run();
     db.update(players).set({ region: "southwest" }).where(eq(players.username, "cussingmussel")).run();
     db.update(players).set({ region: "atlantis" }).where(eq(players.username, "spicychimis")).run();
-    recordVacate(db, { belt: "world", players: ["wreckhockey"], actor: "strickfaden", at: "2027-01-03T00:00:00Z" });
+    recordVacate(db, { belt: "world", players: ["wreckhockey"], actor: "persistentlyoverpar", at: "2027-01-03T00:00:00Z" });
     const input = loadEngineInput(db, { asOf });
     expect(input.vacates).toEqual([{ id: "1", at: "2027-01-03T00:00:00Z", belt: "world", players: ["wreckhockey"] }]);
     expect(input.players.find((p) => p.username === "spicychimis")?.region).toBeNull();
@@ -231,7 +231,7 @@ describe("feeding the points engine", () => {
     expect(loadEngineInput(db, { asOf, config: draftRules }).matches).toHaveLength(0);
     reportMatch(db, {
       format: "singles", beltId: "world", playedAt: "2027-02-01T00:00:00Z", result: "side1", forfeit: "missed_defense",
-      side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "strickfaden", now: "2027-02-01T00:00:00Z",
+      side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "persistentlyoverpar", now: "2027-02-01T00:00:00Z",
     });
     const s = getStandings(db, { asOf, config: draftRules });
     expect(s.holders.world).toEqual(["methridge"]);
@@ -258,7 +258,7 @@ describe("title challenge rules", () => {
     expect(err(() => createChallenge(db, title({ side1: ["cussingmussel"] })))).toMatch(/held by @wreckhockey/);
     expect(createChallenge(db, title())).toBeGreaterThan(0);
     expect(err(() => createChallenge(db, challenge({ beltId: "secondary", now: NOW })))).toMatch(/not in play/);
-    vacateBelt(db, { belt: "world", actor: "strickfaden", now: NOW });
+    vacateBelt(db, { belt: "world", actor: "persistentlyoverpar", now: NOW });
     expect(createChallenge(db, challenge({ beltId: "world", now: "2027-01-02T12:00:00Z" }))).toBeGreaterThan(0);
   });
 
@@ -266,7 +266,7 @@ describe("title challenge rules", () => {
     expect(err(() => createChallenge(db, challenge({ beltId: "tag", now: NOW })))).toMatch(/tag matches/);
     expect(err(() => createChallenge(db, challenge({
       beltId: "tag", format: "tag", now: NOW,
-      side0: ["methridge", "cussingmussel"], side1: ["spicychimis", "strickfaden"],
+      side0: ["methridge", "cussingmussel"], side1: ["spicychimis", "persistentlyoverpar"],
     })))).toMatch(/held by @AZacOfAllTrades and @wreckhockey/);
     expect(err(() => createChallenge(db, challenge({ beltId: "world", format: "dual", now: NOW, side0: ["methridge", "cussingmussel"], side1: ["wreckhockey", "AZacOfAllTrades"] }))))
       .toMatch(/singles/);
@@ -313,7 +313,7 @@ describe("post right away, then dispute", () => {
   });
 
   it("stores the tag format and rejects it on a singles match", () => {
-    const sides = { format: "tag" as const, side0: ["methridge", "spicychimis"], side1: ["cussingmussel", "strickfaden"] };
+    const sides = { format: "tag" as const, side0: ["methridge", "spicychimis"], side1: ["cussingmussel", "persistentlyoverpar"] };
     expect(matchRow(reportMatch(db, quick({ ...sides, tagFormat: "alt_shot" }))).tagFormat).toBe("alt_shot");
     expect(err(() => reportMatch(db, quick({ tagFormat: "best_ball" })))).toMatch(/Only a tag match/);
   });
@@ -332,7 +332,7 @@ describe("post right away, then dispute", () => {
   });
 
   it("the Commissioner rules: the result stands, or the match is voided", () => {
-    const rule = (matchId: number, ruling: "stands" | "void", actor = "strickfaden") =>
+    const rule = (matchId: number, ruling: "stands" | "void", actor = "persistentlyoverpar") =>
       ruleOnDispute(db, { matchId, actor, ruling, reason: "checked the card", now: "2027-01-08T00:00:00Z" });
     const a = reportMatch(db, quick());
     expect(err(() => rule(a, "stands"))).toMatch(/not disputed/);
@@ -346,7 +346,7 @@ describe("post right away, then dispute", () => {
     const b = reportMatch(db, quick({ side1: ["spicychimis"] }));
     disputeMatch(db, { matchId: b, by: "spicychimis", reason: "never played", now: "2027-01-06T00:00:00Z" });
     rule(b, "void");
-    expect(matchRow(b)).toMatchObject({ disputeRuling: "void", voidedBy: "strickfaden" });
+    expect(matchRow(b)).toMatchObject({ disputeRuling: "void", voidedBy: "persistentlyoverpar" });
     expect(pts("methridge")).toBe(2);
     expect(db.select().from(auditLog).all().map((x) => x.action)).toEqual(["rule_on_dispute", "rule_on_dispute"]);
   });
@@ -360,8 +360,8 @@ describe("declining rule (top 10 can't decline)", () => {
     const ranked = createChallenge(db, challenge({ side0: ["spicychimis"], side1: ["methridge"], createdBy: "spicychimis" }));
     expect(err(() => respondToChallenge(db, { challengeId: ranked, by: "methridge", response: "declined", now }))).toMatch(/top 10 can't decline/);
     respondToChallenge(db, { challengeId: ranked, by: "methridge", response: "accepted", now });
-    const unranked = createChallenge(db, challenge({ side0: ["methridge"], side1: ["strickfaden"] }));
-    expect(() => respondToChallenge(db, { challengeId: unranked, by: "strickfaden", response: "declined", now })).not.toThrow();
+    const unranked = createChallenge(db, challenge({ side0: ["methridge"], side1: ["persistentlyoverpar"] }));
+    expect(() => respondToChallenge(db, { challengeId: unranked, by: "persistentlyoverpar", response: "declined", now })).not.toThrow();
   });
 });
 
@@ -405,31 +405,31 @@ describe("Commissioner tools", () => {
     const id = createChallenge(db, challenge());
     respondToChallenge(db, { challengeId: id, by: "cussingmussel", response: "accepted", now: "2027-01-02T00:00:00Z" });
     const m = reportMatch(db, report(id));
-    expect(err(() => forceConfirmMatch(db, { matchId: m, actor: "strickfaden", reason: " ", now: NOW }))).toMatch(/reason/);
-    expect(err(() => editMatch(db, { matchId: m, actor: "strickfaden", reason: "", changes: { margin: "1 up" }, now: NOW }))).toMatch(/reason/);
+    expect(err(() => forceConfirmMatch(db, { matchId: m, actor: "persistentlyoverpar", reason: " ", now: NOW }))).toMatch(/reason/);
+    expect(err(() => editMatch(db, { matchId: m, actor: "persistentlyoverpar", reason: "", changes: { margin: "1 up" }, now: NOW }))).toMatch(/reason/);
   });
 
   it("sets a player's name and region, logs before and after, and skips no-ops", () => {
     const get = () => db.select().from(players).where(eq(players.username, "methridge")).get()!;
     expect(err(() => setPlayerProfile(db, { username: "methridge", region: "central", actor: "methridge", now: NOW }))).toMatch(/Commissioner/);
-    setPlayerProfile(db, { username: "methridge", displayName: " The Meth ", region: "central", actor: "strickfaden", now: NOW });
+    setPlayerProfile(db, { username: "methridge", displayName: " The Meth ", region: "central", actor: "persistentlyoverpar", now: NOW });
     expect(get()).toMatchObject({ displayName: "The Meth", region: "central" });
     const before = auditRows().length;
-    setPlayerProfile(db, { username: "methridge", displayName: "The Meth", region: "central", actor: "strickfaden", now: NOW });
+    setPlayerProfile(db, { username: "methridge", displayName: "The Meth", region: "central", actor: "persistentlyoverpar", now: NOW });
     expect(auditRows()).toHaveLength(before); // nothing changed, nothing logged
     expect(JSON.parse(auditRows().at(-1)!.detail!)).toEqual({ before: { displayName: "methridge", region: null }, after: { displayName: "The Meth", region: "central" } });
-    expect(err(() => setPlayerProfile(db, { username: "methridge", region: "mars", actor: "strickfaden", now: NOW }))).toMatch(/region/);
-    expect(err(() => setPlayerProfile(db, { username: "methridge", displayName: "  ", actor: "strickfaden", now: NOW }))).toMatch(/display name/);
-    expect(err(() => setPlayerProfile(db, { username: "ghost", region: "central", actor: "strickfaden", now: NOW }))).toMatch(/Unknown player/);
-    setPlayerProfile(db, { username: "methridge", region: null, actor: "strickfaden", now: NOW });
+    expect(err(() => setPlayerProfile(db, { username: "methridge", region: "mars", actor: "persistentlyoverpar", now: NOW }))).toMatch(/region/);
+    expect(err(() => setPlayerProfile(db, { username: "methridge", displayName: "  ", actor: "persistentlyoverpar", now: NOW }))).toMatch(/display name/);
+    expect(err(() => setPlayerProfile(db, { username: "ghost", region: "central", actor: "persistentlyoverpar", now: NOW }))).toMatch(/Unknown player/);
+    setPlayerProfile(db, { username: "methridge", region: null, actor: "persistentlyoverpar", now: NOW });
     expect(get().region).toBeNull();
   });
 
   it("a missed World defense gives the belt to the contender and resets the champ", () => {
-    expect(err(() => recordMissedDefense(db, { belt: "world", contender: "wreckhockey", playedAt: NOW, actor: "strickfaden", now: NOW }))).toMatch(/can't be the champ/);
-    expect(err(() => recordMissedDefense(db, { belt: "secondary", contender: "methridge", playedAt: NOW, actor: "strickfaden", now: NOW }))).toMatch(/vacant/);
+    expect(err(() => recordMissedDefense(db, { belt: "world", contender: "wreckhockey", playedAt: NOW, actor: "persistentlyoverpar", now: NOW }))).toMatch(/can't be the champ/);
+    expect(err(() => recordMissedDefense(db, { belt: "secondary", contender: "methridge", playedAt: NOW, actor: "persistentlyoverpar", now: NOW }))).toMatch(/vacant/);
     expect(err(() => recordMissedDefense(db, { belt: "world", contender: "methridge", playedAt: NOW, actor: "methridge", now: NOW }))).toMatch(/Commissioner/);
-    recordMissedDefense(db, { belt: "world", contender: "methridge", playedAt: NOW, actor: "strickfaden", now: NOW });
+    recordMissedDefense(db, { belt: "world", contender: "methridge", playedAt: NOW, actor: "persistentlyoverpar", now: NOW });
     const s = getStandings(db, { asOf: "2027-01-11T00:00:00Z" });
     expect(s.holders.world).toEqual(["methridge"]);
     expect(s.players.find((p) => p.username === "wreckhockey")?.points).toBe(0);
@@ -437,8 +437,8 @@ describe("Commissioner tools", () => {
   });
 
   it("vacating uses the actual holders and leaves the belt vacant", () => {
-    expect(err(() => vacateBelt(db, { belt: "secondary", actor: "strickfaden", now: NOW }))).toMatch(/already vacant/);
-    vacateBelt(db, { belt: "tag", reason: "retired", actor: "strickfaden", now: NOW });
+    expect(err(() => vacateBelt(db, { belt: "secondary", actor: "persistentlyoverpar", now: NOW }))).toMatch(/already vacant/);
+    vacateBelt(db, { belt: "tag", reason: "retired", actor: "persistentlyoverpar", now: NOW });
     const s = getStandings(db, { asOf: "2027-01-11T00:00:00Z" });
     expect(s.holders.tag).toBeUndefined();
     const a = auditRows().at(-1)!;

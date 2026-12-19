@@ -30,8 +30,8 @@ describe("sign-ups", () => {
   });
 
   it("approves the Commissioner from the start", () => {
-    db.delete(players).where(eq(players.username, "strickfaden")).run();
-    expect(signUp(db, { username: "strickfaden", displayName: "S", now })).toBe("approved");
+    db.delete(players).where(eq(players.username, "persistentlyoverpar")).run();
+    expect(signUp(db, { username: "persistentlyoverpar", displayName: "S", now })).toBe("approved");
   });
 
   it("keeps a pending player out of matches, pickers and the rankings until approved", () => {
@@ -41,7 +41,7 @@ describe("sign-ups", () => {
     expect(listActivePlayers(db).map((p) => p.username)).not.toContain("rookie");
     expect(getStandings(db, { asOf: now }).players.map((r) => r.username)).not.toContain("rookie");
 
-    decideSignup(db, { username: "rookie", decision: "approve", paidNote: " Venmo 1/4 ", actor: "strickfaden", now });
+    decideSignup(db, { username: "rookie", decision: "approve", paidNote: " Venmo 1/4 ", actor: "persistentlyoverpar", now });
     expect(status("rookie")).toBe("approved");
     expect(db.select().from(players).where(eq(players.username, "rookie")).get()?.paidNote).toBe("Venmo 1/4");
     expect(challenge("rookie", "methridge")).not.toThrow();
@@ -51,19 +51,19 @@ describe("sign-ups", () => {
 
   it("declines, and can approve after all", () => {
     signUp(db, { username: "rookie", displayName: "Rookie", now });
-    decideSignup(db, { username: "rookie", decision: "decline", actor: "strickfaden", now });
+    decideSignup(db, { username: "rookie", decision: "decline", actor: "persistentlyoverpar", now });
     expect(status("rookie")).toBe("declined");
     expect(countPendingSignups(db)).toBe(0);
-    decideSignup(db, { username: "rookie", decision: "approve", actor: "strickfaden", now });
+    decideSignup(db, { username: "rookie", decision: "approve", actor: "persistentlyoverpar", now });
     expect(status("rookie")).toBe("approved");
   });
 
   it("deactivates and reactivates a player, but not a belt holder or the Commissioner", () => {
-    const decide = (username: string, decision: "deactivate" | "reactivate" | "approve", actor = "strickfaden") => () =>
+    const decide = (username: string, decision: "deactivate" | "reactivate" | "approve", actor = "persistentlyoverpar") => () =>
       decideSignup(db, { username, decision, actor, now });
     expect(decide("methridge", "deactivate", "methridge")).toThrow(RuleError);
     expect(decide("wreckhockey", "deactivate")).toThrow(/holds a belt/);
-    expect(decide("strickfaden", "deactivate")).toThrow(/Commissioner/);
+    expect(decide("persistentlyoverpar", "deactivate")).toThrow(/Commissioner/);
     expect(decide("methridge", "approve")).toThrow(/doesn't apply/);
     decide("methridge", "deactivate")();
     expect(challenge("spicychimis", "methridge")).toThrow(/not an approved player/);

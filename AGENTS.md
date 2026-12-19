@@ -13,7 +13,7 @@ A website for **Ohio Against The World (OATW)**, a group of golfers spread acros
 
 The 2026 match play bracket was never finished. This belt system replaces it. The tone is fun, trash-talky and pro-wrestling flavored ("Be weird. Be cut throat."), so the UI copy can be bombastic, but the rules engine must be boringly correct.
 
-**The Commissioner is strickfaden.** The Commissioner has admin powers and the final word on disputes, weather extensions and anything the rules don't cover.
+**The Commissioner is persistentlyoverpar.** The Commissioner has admin powers and the final word on disputes, weather extensions and anything the rules don't cover.
 
 ## Rules status: build it configurable
 
@@ -204,4 +204,4 @@ At minimum, cover:
 | Foursomes | Alternate shot, one ball per side |
 | Roost events | The group's regular get-togethers, which can double as title nights |
 | Banana Republic champ | A self-declared champion from before the system started |
-| Commissioner | strickfaden, the admin with final say |
+| Commissioner | persistentlyoverpar, the admin with final say |

@@ -14,7 +14,7 @@ describe("sealed cookies", () => {
   it("rejects forgeries, other secrets, other purposes and junk", () => {
     const t = seal(secret, "session", { u: "a" }, 60, 0);
     const [body, sig] = t.split(".");
-    const forgedBody = Buffer.from(JSON.stringify({ u: "strickfaden", _p: "session", _x: 99999999 })).toString("base64url");
+    const forgedBody = Buffer.from(JSON.stringify({ u: "persistentlyoverpar", _p: "session", _x: 99999999 })).toString("base64url");
     expect(unseal(secret, "session", `${forgedBody}.${sig}`, 0)).toBeNull();
     expect(unseal("t".repeat(32), "session", t, 0)).toBeNull();
     expect(unseal(secret, "login", t, 0)).toBeNull(); // a session cookie is not a login state

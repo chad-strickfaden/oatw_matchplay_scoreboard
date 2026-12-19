@@ -71,7 +71,7 @@ describe("title transfers on the belt board", () => {
 
     const won = playWorld("wreckhockey", "AZacOfAllTrades", "challenger", "2026-12-12");
     expect(world("2026-12-20T00:00:00Z").holders.map((h) => h.username)).toEqual(["AZacOfAllTrades"]);
-    voidMatch(db, { matchId: won, actor: "strickfaden", reason: "wrong players", now: "2026-12-13T00:00:00Z" });
+    voidMatch(db, { matchId: won, actor: "persistentlyoverpar", reason: "wrong players", now: "2026-12-13T00:00:00Z" });
     expect(world("2026-12-20T00:00:00Z").holders.map((h) => h.username)).toEqual(["wreckhockey"]);
   });
 
