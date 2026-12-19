@@ -28,7 +28,7 @@ export function loadMailConfig(env: Record<string, string | undefined> = process
 }
 
 export function smtpMailer(c: MailConfig): Mailer {
-  const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.port === 465, auth: { user: c.user, pass: c.password } });
+  const transport = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.port === 465, requireTLS: c.port !== 465, auth: { user: c.user, pass: c.password } });
   return { send: async (m) => { await transport.sendMail({ from: c.from, to: m.to, subject: m.subject, text: m.text }); } };
 }
 
