@@ -39,3 +39,23 @@ Every change to `src/config/rules.ts` gets a version bump and an entry here.
   a singles match, and `rematchRule` is applied when challenging for a belt.
 - Assumption to confirm: for a tag team, a decline counts toward the ducking limit of every
   member of the challenged side, since the database does not record which partner declined.
+
+## v5: poll winners
+
+The group poll closed Nov 29, 2026. The defaults now follow the winners.
+
+- `beltPreset`: `full` -> `world_tag`. Only the World belt and one Tag Team belt are in play.
+- The two tag belts (`tag_best_ball`, `tag_alt_shot`) are merged into one belt, `tag`. The
+  challengers pick best ball or alternate shot for each title match.
+- `pointsPreset`: `upset_bonuses` -> `classic` (win 2, halved 1, loss 0, no bonuses).
+- `resets`: `world_secondary` -> `none`. Losing a belt no longer wipes points.
+- `missedDefense`: `loss` -> `strip`. The champ is stripped and the contender takes the belt with no points.
+- Added `declining` (default `top_n_cannot_decline`, top 10). It applies only to challenges that
+  are posted; posting a challenge is optional. A player with no rank can always decline.
+  `within_spots_below` (5 spots) and `optional` are also supported.
+- Added `halvedTitle` (default `extra_holes_else_retain`). The players settle extra holes on the
+  course and report the final result; a title match reported as halved leaves the belt with the champ.
+- Unchanged, and matching the poll: Banana Republic starting champions, 30-day World defense with
+  weather extensions, points leader as contender, all matches count with 10-month expiry, no dormant cuts.
+- Added `draftRules`, the v4 defaults, so engine tests of the alternative rules do not depend on the live defaults.
+- Not built yet: Rumble (May), briefcase, 2 vs 2 dual challenges as a specialty toggle, Fatal 3-way.
