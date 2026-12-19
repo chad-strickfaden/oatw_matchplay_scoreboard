@@ -6,10 +6,11 @@ import { toRankSnapshot } from "@/engine/points";
 import { openDb, type Db } from "./client";
 import { getStandings, loadEngineInput, saveRankSnapshot } from "./engineData";
 import {
-  confirmMatch, createChallenge, editMatch, forceConfirmMatch, recordVacate, reportMatch,
+  confirmMatch, createChallenge, disputeMatch, editMatch, ruleOnDispute, forceConfirmMatch, recordVacate, reportMatch,
   recordMissedDefense, respondToChallenge, RuleError, setPlayerProfile, vacateBelt, voidMatch, withdrawChallenge, type NewChallenge, type NewMatch,
 } from "./matches";
 import { seedIfEmpty } from "./seedLib";
+import { useConfirmFlow } from "./testRules";
 import { auditLog, challenges, matches, players } from "./schema";
 
 // Seeded players: strickfaden (Commissioner), wreckhockey (World champ), AZacOfAllTrades (tag
@@ -80,6 +81,7 @@ describe("challenges", () => {
 });
 
 describe("reporting and confirming", () => {
+  useConfirmFlow();
   it("needs a challenge, an accepted one, and matching players, format and belt", () => {
     expect(err(() => reportMatch(db, { ...report(1), challengeId: undefined }))).toMatch(/No post, no points/);
     const open = createChallenge(db, challenge());
@@ -138,6 +140,7 @@ describe("reporting and confirming", () => {
 });
 
 describe("Commissioner actions are audited", () => {
+  useConfirmFlow();
   const unconfirmed = () => reportMatch(db, report(accepted()));
   const log = () => db.select().from(auditLog).all();
 
@@ -225,7 +228,7 @@ describe("feeding the points engine", () => {
       format: "singles", playedAt: "2027-01-05T00:00:00Z", result: "side0", reportedBy: "methridge",
       reportedAt: "2027-01-05T00:00:00Z", confirmedAt: "2027-01-05T00:00:00Z",
     }).run();
-    expect(loadEngineInput(db, { asOf }).matches).toHaveLength(0);
+    expect(loadEngineInput(db, { asOf, config: draftRules }).matches).toHaveLength(0);
     reportMatch(db, {
       format: "singles", beltId: "world", playedAt: "2027-02-01T00:00:00Z", result: "side1", forfeit: "missed_defense",
       side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "strickfaden", now: "2027-02-01T00:00:00Z",
@@ -284,6 +287,68 @@ describe("title challenge rules", () => {
     expect(err(again)).toMatch(/another challenger must face them first/);
     loseTo("cussingmussel", "2027-01-08");
     expect(again()).toBeGreaterThan(0);
+  });
+});
+
+describe("post right away, then dispute", () => {
+  const NOW = "2027-01-05T20:00:00Z";
+  const quick = (o: Partial<NewMatch> = {}): NewMatch => ({
+    format: "singles", playedAt: "2027-01-05T16:00:00Z", result: "side0",
+    side0: ["methridge"], side1: ["cussingmussel"], reportedBy: "methridge", now: NOW, ...o,
+  });
+  const pts = (u: string) => getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).players.find((p) => p.username === u)?.points ?? 0;
+
+  it("a match with no challenge counts as soon as it is reported", () => {
+    const id = reportMatch(db, quick());
+    expect(matchRow(id)).toMatchObject({ challengeId: null, confirmedAt: NOW });
+    expect(pts("methridge")).toBe(2);
+  });
+
+  it("a title match with no challenge moves the belt, needs a scorecard and must involve the holder", () => {
+    const title = { beltId: "world" as const, side1: ["wreckhockey"] };
+    expect(err(() => reportMatch(db, quick(title)))).toMatch(/scorecard/);
+    expect(err(() => reportMatch(db, quick({ beltId: "world", scorecardPath: "c.jpg" })))).toMatch(/held by @wreckhockey/);
+    reportMatch(db, quick({ ...title, scorecardPath: "c.jpg" }));
+    expect(getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).holders.world).toEqual(["methridge"]);
+  });
+
+  it("stores the tag format and rejects it on a singles match", () => {
+    const sides = { format: "tag" as const, side0: ["methridge", "spicychimis"], side1: ["cussingmussel", "strickfaden"] };
+    expect(matchRow(reportMatch(db, quick({ ...sides, tagFormat: "alt_shot" }))).tagFormat).toBe("alt_shot");
+    expect(err(() => reportMatch(db, quick({ tagFormat: "best_ball" })))).toMatch(/Only a tag match/);
+  });
+
+  it("the other player can dispute for 7 days; the result keeps counting until the ruling", () => {
+    const id = reportMatch(db, quick());
+    const dispute = (by: string, now: string, reason = "I won 2&1") => disputeMatch(db, { matchId: id, by, reason, now });
+    expect(err(() => dispute("methridge", "2027-01-06T00:00:00Z"))).toMatch(/You reported/);
+    expect(err(() => dispute("spicychimis", "2027-01-06T00:00:00Z"))).toMatch(/player in the match/);
+    expect(err(() => dispute("cussingmussel", "2027-01-06T00:00:00Z", " "))).toMatch(/what is wrong/);
+    expect(err(() => dispute("cussingmussel", "2027-01-12T20:00:01Z"))).toMatch(/7 days to dispute this result are over/);
+    dispute("cussingmussel", "2027-01-12T20:00:00Z");
+    expect(matchRow(id)).toMatchObject({ disputedBy: "cussingmussel", disputeReason: "I won 2&1", disputeRuling: null });
+    expect(pts("methridge")).toBe(2);
+    expect(err(() => dispute("cussingmussel", "2027-01-12T21:00:00Z"))).toMatch(/already disputed/);
+  });
+
+  it("the Commissioner rules: the result stands, or the match is voided", () => {
+    const rule = (matchId: number, ruling: "stands" | "void", actor = "strickfaden") =>
+      ruleOnDispute(db, { matchId, actor, ruling, reason: "checked the card", now: "2027-01-08T00:00:00Z" });
+    const a = reportMatch(db, quick());
+    expect(err(() => rule(a, "stands"))).toMatch(/not disputed/);
+    disputeMatch(db, { matchId: a, by: "cussingmussel", reason: "wrong", now: "2027-01-06T00:00:00Z" });
+    expect(err(() => rule(a, "stands", "cussingmussel"))).toMatch(/Commissioner/);
+    rule(a, "stands");
+    expect(matchRow(a)).toMatchObject({ disputeRuling: "stands", voidedAt: null });
+    expect(pts("methridge")).toBe(2);
+    expect(err(() => rule(a, "void"))).toMatch(/already has a ruling/);
+
+    const b = reportMatch(db, quick({ side1: ["spicychimis"] }));
+    disputeMatch(db, { matchId: b, by: "spicychimis", reason: "never played", now: "2027-01-06T00:00:00Z" });
+    rule(b, "void");
+    expect(matchRow(b)).toMatchObject({ disputeRuling: "void", voidedBy: "strickfaden" });
+    expect(pts("methridge")).toBe(2);
+    expect(db.select().from(auditLog).all().map((x) => x.action)).toEqual(["rule_on_dispute", "rule_on_dispute"]);
   });
 });
 

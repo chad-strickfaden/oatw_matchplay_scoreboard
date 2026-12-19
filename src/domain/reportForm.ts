@@ -9,10 +9,10 @@ export interface ReportFields {
   forfeit: string;
 }
 
-/** What the form needs to know about the accepted challenge being reported. */
+/** What the form needs to know about the match: its belt, and when its challenge was posted (null with no challenge). */
 export interface ChallengeFacts {
   beltId: string | null;
-  postedAt: string;
+  postedAt: string | null;
 }
 
 export type ReportField = keyof ReportFields | "scorecard";
@@ -68,7 +68,7 @@ export function parseReportFields(
     errors.playedOn = "That is not a real date";
   } else if (playedOn > etDay(nowMs)) {
     errors.playedOn = "You can't report a match from the future";
-  } else if (playedOn < etDay(challenge.postedAt)) {
+  } else if (challenge.postedAt !== null && playedOn < etDay(challenge.postedAt)) {
     errors.playedOn = "That is before the challenge was posted";
   } else {
     playedAt = `${playedOn}T16:00:00.000Z`;

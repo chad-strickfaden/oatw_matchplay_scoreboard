@@ -6,7 +6,7 @@ import type { BeltId } from "@/config/rules";
 import { isRegion } from "@/config/regions";
 import { getDb } from "@/db/client";
 import {
-  editMatch, forceConfirmMatch, recordMissedDefense, RuleError, setPlayerProfile, vacateBelt, voidMatch,
+  editMatch, forceConfirmMatch, recordMissedDefense, RuleError, ruleOnDispute, setPlayerProfile, vacateBelt, voidMatch,
 } from "@/db/matches";
 import { matches } from "@/db/schema";
 import { parseMatchEdit } from "@/domain/commissionerForms";
@@ -34,6 +34,12 @@ const matchId = (f: FormData) => Number(text(f, "matchId"));
 
 export async function voidAction(f: FormData): Promise<void> {
   await act("voided", (actor) => voidMatch(getDb(), { matchId: matchId(f), actor, reason: text(f, "reason"), now: new Date() }));
+}
+
+export async function rulingAction(f: FormData): Promise<void> {
+  await act("ruled", (actor) => ruleOnDispute(getDb(), {
+    matchId: matchId(f), actor, ruling: text(f, "ruling") === "void" ? "void" : "stands", reason: text(f, "reason"), now: new Date(),
+  }));
 }
 
 export async function forceConfirmAction(f: FormData): Promise<void> {

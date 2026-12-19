@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "./client";
+import { disputeDeadline } from "./matches";
 import { belts, challengePlayers, challenges, matchPlayers, matches, players } from "./schema";
 
 export interface Side {
@@ -136,4 +137,62 @@ export function getUnsettledMatches(db: Db, viewer: string): { needMe: PendingMa
   const iConfirmed = (p: PendingMatch) =>
     [...p.side0, ...p.side1].find((s) => s.username === viewer)?.confirmed ?? true;
   return { needMe: out.filter((p) => !iConfirmed(p)), waitingOnOthers: out.filter(iConfirmed) };
+}
+
+export interface PostedResult {
+  matchId: number;
+  format: string;
+  tagFormat: string | null;
+  beltName: string | null;
+  playedAt: string;
+  reportedAt: string;
+  result: string;
+  margin: string | null;
+  course: string | null;
+  forfeit: string | null;
+  reportedBy: string;
+  reportedByName: string;
+  side0: Side[];
+  side1: Side[];
+  /** posted | disputed (waiting on the Commissioner) | stands (dispute ruled, result kept) */
+  state: "posted" | "disputed" | "stands";
+  disputedByName: string | null;
+  disputeReason: string | null;
+  /** When the window to dispute closes. */
+  disputeBy: string;
+}
+
+/**
+ * Results that count, newest first: confirmed and not voided. With `player`, only that player's
+ * matches. With `disputedOnly`, only the ones waiting on a ruling.
+ */
+export function listPostedResults(
+  db: Db,
+  opts: { player?: string; disputedOnly?: boolean; limit?: number } = {},
+): PostedResult[] {
+  const nameOf = names(db);
+  const beltName = new Map(db.select().from(belts).all().map((b) => [b.id, b.name]));
+  const mp = db.select().from(matchPlayers).all();
+  const mineIds = opts.player ? new Set(mp.filter((r) => r.username === opts.player).map((r) => r.matchId)) : null;
+  const rows = db.select().from(matches).where(isNull(matches.voidedAt)).orderBy(desc(matches.playedAt), desc(matches.id)).all()
+    .filter((m) => m.confirmedAt !== null)
+    .filter((m) => !mineIds || mineIds.has(m.id))
+    .filter((m) => !opts.disputedOnly || (m.disputedAt !== null && m.disputeRuling === null))
+    .slice(0, opts.limit ?? 20);
+  return rows.map((m) => {
+    const side = (n: number): Side[] =>
+      mp.filter((r) => r.matchId === m.id && r.side === n)
+        .map((r) => ({ username: r.username, displayName: nameOf.get(r.username) ?? r.username }));
+    return {
+      matchId: m.id, format: m.format, tagFormat: m.tagFormat,
+      beltName: m.beltId ? (beltName.get(m.beltId) ?? m.beltId) : null,
+      playedAt: m.playedAt, reportedAt: m.reportedAt, result: m.result, margin: m.margin, course: m.course,
+      forfeit: m.forfeit, reportedBy: m.reportedBy, reportedByName: nameOf.get(m.reportedBy) ?? m.reportedBy,
+      side0: side(0), side1: side(1),
+      state: m.disputedAt === null ? "posted" : m.disputeRuling === null ? "disputed" : "stands",
+      disputedByName: m.disputedBy ? (nameOf.get(m.disputedBy) ?? m.disputedBy) : null,
+      disputeReason: m.disputeReason,
+      disputeBy: disputeDeadline(m.reportedAt),
+    };
+  });
 }

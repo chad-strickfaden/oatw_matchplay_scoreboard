@@ -16,8 +16,8 @@ function group<T, K>(rows: T[], key: (r: T) => K): Map<K, T[]> {
 }
 
 /**
- * Turns database rows into engine input. A match counts only if it has a Discourse challenge
- * (no post, no points) or is a Commissioner-entered missed defense. Unconfirmed and voided
+ * Turns database rows into engine input. Under config.requireChallenge a match counts only if it
+ * has a Discourse challenge or is a Commissioner-entered missed defense. Unconfirmed and voided
  * matches are passed through; the engine ignores them.
  */
 export function loadEngineInput(
@@ -31,7 +31,7 @@ export function loadEngineInput(
 
   const engineMatches: EngineMatch[] = [];
   for (const m of db.select().from(matches).all()) {
-    if (m.challengeId === null && m.forfeit !== "missed_defense") continue;
+    if (config.requireChallenge && m.challengeId === null && m.forfeit !== "missed_defense") continue;
     const rows = byMatch.get(m.id) ?? [];
     const side = (n: number) => rows.filter((r) => r.side === n).map((r) => r.username).sort();
     engineMatches.push({

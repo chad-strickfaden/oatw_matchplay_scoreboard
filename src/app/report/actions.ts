@@ -3,9 +3,11 @@
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/auth/server";
 import { getDb } from "@/db/client";
-import { confirmMatch, reportMatch, RuleError } from "@/db/matches";
+import { confirmMatch, disputeMatch, reportMatch, RuleError } from "@/db/matches";
+import { getBeltHolders } from "@/db/queries";
+import { parseQuickReport, type QuickField, type QuickFields } from "@/domain/quickReport";
 import { getChallengeToReport } from "@/db/reporting";
-import { parseReportFields, type ReportField } from "@/domain/reportForm";
+import { etDay, parseReportFields, type ReportField } from "@/domain/reportForm";
 import type { Format } from "@/engine/types";
 import type { BeltId } from "@/config/rules";
 import { deleteScorecard, saveScorecard, UploadError } from "@/storage/scorecards";
@@ -89,4 +91,61 @@ export async function confirmResult(form: FormData): Promise<void> {
     ok = false;
   }
   redirect(ok ? "/report?confirmed=1" : "/report");
+}
+
+export interface QuickState {
+  errors: Partial<Record<QuickField, string>>;
+  /** What was typed, so a failed submit does not wipe the form. */
+  values: QuickFields;
+}
+
+/** The quick report: opponent and who won. No challenge needed; the result posts at once. */
+export async function submitQuickReport(_prev: QuickState, form: FormData): Promise<QuickState> {
+  const values: QuickFields = {
+    format: text(form, "format"), partner: text(form, "partner"), opp1: text(form, "opp1"), opp2: text(form, "opp2"),
+    outcome: text(form, "outcome"), belt: text(form, "belt"), tagFormat: text(form, "tagFormat"),
+    playedOn: text(form, "playedOn"), margin: text(form, "margin"), course: text(form, "course"), forfeit: text(form, "forfeit"),
+  };
+  const fail = (errors: QuickState["errors"]): QuickState => ({ errors, values });
+
+  const viewer = await requireViewer();
+  if (!viewer.username) return fail({ form: "Sign-in is switched off on this server, so results can't be reported." });
+
+  const db = getDb();
+  const now = new Date();
+  const file = form.get("scorecard");
+  const upload = file instanceof File && file.size > 0 ? file : null;
+  const parsed = parseQuickReport(values, {
+    viewer: viewer.username, belts: getBeltHolders(db, now), nowMs: now.getTime(), today: etDay(now), hasScorecard: upload !== null,
+  });
+  if (!parsed.ok) return fail(parsed.errors);
+
+  let stored: string | undefined;
+  let matchId: number;
+  try {
+    if (upload) stored = saveScorecard(new Uint8Array(await upload.arrayBuffer()));
+    matchId = reportMatch(db, {
+      ...parsed.value, beltId: parsed.value.beltId as BeltId | undefined,
+      scorecardPath: stored, reportedBy: viewer.username, now,
+    });
+  } catch (e) {
+    if (stored) deleteScorecard(stored);
+    if (e instanceof UploadError) return fail({ scorecard: e.message });
+    if (e instanceof RuleError) return fail({ form: e.message });
+    console.error("quick report failed", e);
+    return fail({ form: "Something went wrong saving that result. Nothing was recorded." });
+  }
+  redirect(`/report?done=${matchId}`);
+}
+
+export async function disputeResult(form: FormData): Promise<void> {
+  const viewer = await requireViewer();
+  if (!viewer.username) return;
+  try {
+    disputeMatch(getDb(), { matchId: Number(text(form, "matchId")), by: viewer.username, reason: text(form, "reason"), now: new Date() });
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    redirect(`/report?error=${encodeURIComponent(e.message)}`);
+  }
+  redirect("/report?disputed=1");
 }

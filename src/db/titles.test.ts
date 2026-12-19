@@ -1,6 +1,7 @@
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { describe, expect, it } from "vitest";
 import { openDb } from "./client";
+import { useConfirmFlow } from "./testRules";
 import { confirmMatch, createChallenge, reportMatch, respondToChallenge, voidMatch } from "./matches";
 import { getBoard } from "./queries";
 import { seedIfEmpty } from "./seedLib";
@@ -31,6 +32,7 @@ function setup() {
 }
 
 describe("title transfers on the belt board", () => {
+  useConfirmFlow();
   it("moves the belt when the challenger wins and resets the days held", () => {
     const { playWorld, world } = setup();
     expect(world("2026-12-20T00:00:00Z").holders.map((h) => h.username)).toEqual(["wreckhockey"]);

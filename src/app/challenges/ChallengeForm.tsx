@@ -70,6 +70,17 @@ export function ChallengeForm({ belts, players, today }: { belts: BeltOption[]; 
         </label>
       )}
 
+      {effective === "tag" && (
+        <label className="field">
+          <span>Format {chosen ? <strong>(your pick)</strong> : <em>(optional)</em>}</span>
+          <select name="tagFormat" defaultValue="" required={chosen !== undefined}>
+            <option value="">{chosen ? "Choose…" : "Not decided"}</option>
+            <option value="best_ball">Best ball</option>
+            <option value="alt_shot">Alternate shot</option>
+          </select>
+        </label>
+      )}
+
       {pairs && select("partner", values.partner, "Your partner")}
       {fixedOpponents ? (
         <p className="meta">You are challenging <strong>{fixedOpponents.join(" & ")}</strong>, who hold it.</p>
@@ -84,7 +95,7 @@ export function ChallengeForm({ belts, players, today }: { belts: BeltOption[]; 
         <span>Link to your Discourse post</span>
         <input type="url" name="url" required placeholder="https://…" defaultValue={values.url} />
         {err("url")}
-        <small>Post the challenge on the board and tag them first. No post, no points.</small>
+        <small>Post the challenge on the board and tag them first.</small>
       </label>
 
       <label className="field">

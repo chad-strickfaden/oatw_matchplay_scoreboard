@@ -85,6 +85,8 @@ export type MissedDefense = "loss" | "strip" | "free_extension_then_loss";
 export type DecliningMode = "optional" | "within_spots_below" | "top_n_cannot_decline";
 /** What happens when a title match is halved. Every mode ends with the champ keeping the belt on a tie. */
 export type HalvedTitleMode = "champ_retains" | "sudden_death" | "replay" | "extra_holes_else_retain";
+/** post_then_dispute: a result counts when reported and can be disputed. all_confirm: every player must confirm first. */
+export type VerificationMode = "post_then_dispute" | "all_confirm";
 export type Tiebreaker = "wins" | "head_to_head" | "most_recent_win";
 
 export interface RulesConfig {
@@ -123,6 +125,14 @@ export interface RulesConfig {
     topN: number;
   };
 
+  verification: {
+    mode: VerificationMode;
+    /** post_then_dispute: days after the report in which another player can dispute it. */
+    disputeDays: number;
+  };
+  /** true: a match only counts if it hangs off a posted challenge ("no post, no points"). */
+  requireChallenge: boolean;
+
   counting: {
     mode: CountingMode;
     /** expire: points older than this many months stop counting (gone at exactly N months). */
@@ -155,7 +165,7 @@ export interface RulesConfig {
 }
 
 export const rules: RulesConfig = {
-  version: 5,
+  version: 6,
   beltPreset: "world_tag",
   startingChampions: "banana_republic",
   // The poll closed Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30).
@@ -174,6 +184,8 @@ export const rules: RulesConfig = {
   missedDefense: "strip",
   halvedTitle: "extra_holes_else_retain",
   declining: { mode: "top_n_cannot_decline", spotsBelow: 5, topN: 10 },
+  verification: { mode: "post_then_dispute", disputeDays: 7 },
+  requireChallenge: false,
   counting: { mode: "expire", expireMonths: 10, bestN: 12, minMatches: 6, lastN: 10 },
   resets: "none",
   antiGaming: {
@@ -217,4 +229,6 @@ export const draftRules: RulesConfig = {
   missedDefense: "loss",
   resets: "world_secondary",
   declining: { mode: "optional", spotsBelow: 5, topN: 10 },
+  verification: { mode: "all_confirm", disputeDays: 7 },
+  requireChallenge: true,
 };

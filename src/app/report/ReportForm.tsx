@@ -10,11 +10,13 @@ interface Props {
   isTitle: boolean;
   today: string;
   minDate: string;
+  /** null when every player must confirm before points post. */
+  disputeDays: number | null;
 }
 
 const empty: ReportState = { errors: {}, values: { playedOn: "", result: "", margin: "", course: "", forfeit: "" } };
 
-export function ReportForm({ challengeId, side0, side1, isTitle, today, minDate }: Props) {
+export function ReportForm({ challengeId, side0, side1, isTitle, today, minDate, disputeDays }: Props) {
   const [state, action, pending] = useActionState(submitReport, empty);
   const { errors, values } = state;
   const err = (k: keyof typeof errors) => (errors[k] ? <p className="field-error" role="alert">{errors[k]}</p> : null);
@@ -62,7 +64,11 @@ export function ReportForm({ challengeId, side0, side1, isTitle, today, minDate 
       </label>
 
       <button type="submit" className="button" disabled={pending}>{pending ? "Sending…" : "Submit result"}</button>
-      <p className="meta">The other player(s) must confirm before any points post.</p>
+      <p className="meta">
+        {disputeDays === null
+          ? "The other player(s) must confirm before any points post."
+          : `It posts right away. The other side has ${disputeDays} days to dispute it.`}
+      </p>
     </form>
   );
 }
