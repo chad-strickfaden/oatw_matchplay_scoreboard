@@ -71,6 +71,8 @@ export const challenges = sqliteTable(
     format: text("format").notNull(),
     /** Belt on the line, if any. */
     beltId: text("belt_id").references(() => belts.id),
+    /** best_ball | alt_shot. The challengers pick it for a tag match. */
+    tagFormat: text("tag_format"),
     status: text("status").notNull().default("open"),
     respondedAt: text("responded_at"),
     /** A forced challenge must be played by this time. */
@@ -99,7 +101,9 @@ export const challengePlayers = sqliteTable(
 );
 
 /**
- * A played match. Points post only once every player has confirmed (or the
+ * A played match. Under rules.verification "post_then_dispute" it counts as soon as it is
+ * reported, and another player in it can dispute it for a limited time; it keeps counting until
+ * the Commissioner rules. Under "all_confirm" it counts once every player has confirmed (or the
  * Commissioner force-confirms). Voided matches never count.
  */
 export const matches = sqliteTable("matches", {
@@ -109,6 +113,8 @@ export const matches = sqliteTable("matches", {
   format: text("format").notNull(),
   /** Belt on the line, if any. */
   beltId: text("belt_id").references(() => belts.id),
+  /** best_ball | alt_shot, for tag matches. */
+  tagFormat: text("tag_format"),
   course: text("course"),
   playedAt: text("played_at").notNull(),
   /** side0 | side1 | halved */
@@ -123,12 +129,19 @@ export const matches = sqliteTable("matches", {
     .notNull()
     .references(() => players.username),
   reportedAt: text("reported_at").notNull(),
-  /** Set when every player has confirmed, or on force-confirm. Null = scores nothing. */
+  /** When the result started to count: at report time, when every player confirmed, or on force-confirm. Null = scores nothing. */
   confirmedAt: text("confirmed_at"),
   forceConfirmedBy: text("force_confirmed_by"),
   voidedAt: text("voided_at"),
   voidedBy: text("voided_by"),
   voidReason: text("void_reason"),
+  /** A player in the match says the result is wrong. It stays posted until the Commissioner rules. */
+  disputedAt: text("disputed_at"),
+  disputedBy: text("disputed_by"),
+  disputeReason: text("dispute_reason"),
+  /** stands | void. Null while the dispute is open. */
+  disputeRuling: text("dispute_ruling"),
+  disputeRuledAt: text("dispute_ruled_at"),
 });
 
 export const matchPlayers = sqliteTable(

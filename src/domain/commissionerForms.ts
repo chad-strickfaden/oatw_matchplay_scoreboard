@@ -53,6 +53,8 @@ export function describeAudit(a: { action: string; targetType: string; targetId:
   const reason = typeof d.reason === "string" && d.reason ? ` Reason: ${d.reason}` : "";
   switch (a.action) {
     case "void_match": return `Voided match #${a.targetId}.${reason}`;
+    case "rule_on_dispute":
+      return `Ruled on the dispute over match #${a.targetId}: ${d.ruling === "void" ? "voided" : "result stands"}.${reason}`;
     case "force_confirm_match": return `Force-confirmed match #${a.targetId}.${reason}`;
     case "edit_match": {
       const after = (d.after ?? {}) as Record<string, unknown>;

@@ -40,6 +40,10 @@ export async function submitChallenge(_prev: ChallengeState, form: FormData): Pr
     requiredOrigin: config.mode === "discourse" ? new URL(config.discourseUrl).origin : undefined,
   });
   if (!parsed.ok) return fail(parsed.errors);
+  const tagFormat = text(form, "tagFormat");
+  if (parsed.value.beltId && parsed.value.format === "tag" && !tagFormat) {
+    return fail({ form: "Pick best ball or alternate shot. The challengers choose the format for a Tag Team title match." });
+  }
 
   try {
     createChallenge(db, {
@@ -47,6 +51,7 @@ export async function submitChallenge(_prev: ChallengeState, form: FormData): Pr
       postedAt: parsed.value.postedAt,
       format: parsed.value.format,
       beltId: parsed.value.beltId as BeltId | undefined,
+      tagFormat: parsed.value.format === "tag" && (tagFormat === "best_ball" || tagFormat === "alt_shot") ? tagFormat : undefined,
       side0: parsed.value.side0,
       side1: parsed.value.side1,
       createdBy: viewer.username,

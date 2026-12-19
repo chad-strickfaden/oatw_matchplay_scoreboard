@@ -3,11 +3,12 @@ import { REGIONS } from "@/config/regions";
 import { getDb } from "@/db/client";
 import { listAdminMatches, listAudit, listPlayers, type AdminMatch } from "@/db/commissioner";
 import { getBeltHolders } from "@/db/queries";
+import { listPostedResults } from "@/db/reporting";
 import { belts as beltsTable } from "@/db/schema";
 import { describeAudit } from "@/domain/commissionerForms";
 import { etDay, resultLine, sideLabel } from "@/domain/reportForm";
 import { SiteNav } from "../SiteNav";
-import { editAction, forceConfirmAction, missedDefenseAction, playerAction, vacateAction, voidAction } from "./actions";
+import { editAction, forceConfirmAction, rulingAction, missedDefenseAction, playerAction, vacateAction, voidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Commissioner | OATW Belt Tracker" };
@@ -16,9 +17,9 @@ const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dat
 const stamp = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
 const OK: Record<string, string> = {
   voided: "Match voided.", confirmed: "Match confirmed.", edited: "Match edited.",
-  player: "Player updated.", vacated: "Belt vacated.", missed: "Missed defense recorded.",
+  player: "Player updated.", vacated: "Belt vacated.", missed: "Missed defense recorded.", ruled: "Ruling recorded.",
 };
-const STATE_LABEL = { confirmed: "Confirmed", waiting: "Waiting on players", voided: "Voided" } as const;
+const STATE_LABEL = { confirmed: "Posted", waiting: "Waiting on players", voided: "Voided" } as const;
 
 function MatchCard({ m }: { m: AdminMatch }) {
   const [a, b] = [sideLabel(m.side0), sideLabel(m.side1)];
@@ -82,6 +83,7 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const db = getDb();
   const matches = listAdminMatches(db);
+  const disputes = listPostedResults(db, { disputedOnly: true, limit: 50 });
   const players = listPlayers(db);
   const audit = listAudit(db);
   const holders = getBeltHolders(db);
@@ -98,6 +100,28 @@ export default async function CommissionerPage({ searchParams }: { searchParams:
       {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
       {note && <p className="notice ok">{OK[note]}</p>}
       <p className="meta">Every action here is written to the audit log at the bottom with who did it and why.</p>
+
+      <section className="panel" id="disputes">
+        <h3>Disputes {disputes.length > 0 && <span className="badge warn">{disputes.length}</span>}</h3>
+        {disputes.length === 0 ? <p className="meta">No disputed results. A disputed result stays posted until you rule.</p> : disputes.map((d) => (
+          <article key={d.matchId} className="pending">
+            <p><strong>#{d.matchId} {resultLine(sideLabel(d.side0), sideLabel(d.side1), d.result, d.margin, d.forfeit)}</strong></p>
+            <p className="meta">
+              {d.beltName ? `${d.beltName} title · ` : ""}played {day.format(new Date(d.playedAt))} · reported by {d.reportedByName}
+            </p>
+            <p>{d.disputedByName} says: “{d.disputeReason}”</p>
+            <form action={rulingAction} className="reportform">
+              <input type="hidden" name="matchId" value={d.matchId} />
+              <label className="field"><span>Your ruling (goes in the audit log)</span><input type="text" name="reason" required /></label>
+              <div className="actions">
+                <button type="submit" name="ruling" value="stands" className="button">Result stands</button>
+                <button type="submit" name="ruling" value="void" className="button danger">Void the match</button>
+              </div>
+              <p className="meta">To correct the result instead, edit match #{d.matchId} below, then rule that it stands.</p>
+            </form>
+          </article>
+        ))}
+      </section>
 
       <section className="panel" id="matches">
         <h3>Matches</h3>

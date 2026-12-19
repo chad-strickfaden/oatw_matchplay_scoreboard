@@ -59,3 +59,18 @@ The group poll closed Nov 29, 2026. The defaults now follow the winners.
   weather extensions, points leader as contender, all matches count with 10-month expiry, no dormant cuts.
 - Added `draftRules`, the v4 defaults, so engine tests of the alternative rules do not depend on the live defaults.
 - Not built yet: Rumble (May), briefcase, 2 vs 2 dual challenges as a specialty toggle, Fatal 3-way.
+
+## v6: quick reporting
+
+- Added `requireChallenge` (default `false`). A match no longer needs a posted challenge to count.
+  Challenges still exist and are optional. A title match reported without one must include the
+  current holders (or be for a vacant belt) and still obeys the rematch rule.
+- Added `verification` (default `post_then_dispute`, `disputeDays: 7`). A result counts as soon as
+  it is reported. Another player in the match can dispute it for 7 days after the report. A
+  disputed result keeps counting until the Commissioner rules that it stands or voids it.
+  `all_confirm` keeps the old flow, where every player must confirm before points post.
+- Title matches still need a scorecard photo.
+- Matches and challenges store the tag format (`best_ball` / `alt_shot`). It is required for a
+  Tag Team title match and is the challengers' pick.
+- Anti-gaming limits are unchanged and apply to quick reports: repeat-opponent limit (2 per 90
+  days) and the ducking limit. The monthly loss cap has no effect under `classic` (a loss is 0).

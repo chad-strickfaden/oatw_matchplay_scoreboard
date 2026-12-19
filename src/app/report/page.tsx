@@ -1,12 +1,17 @@
 import Link from "next/link";
 import { requireViewer } from "@/auth/server";
+import { rules } from "@/config/rules";
 import { getDb } from "@/db/client";
+import { listPlayers } from "@/db/commissioner";
+import { getBoard } from "@/db/queries";
 import {
-  getReportableChallenges, getUnsettledMatches, type PendingMatch, type ReportableChallenge,
+  getReportableChallenges, getUnsettledMatches, listPostedResults,
+  type PendingMatch, type PostedResult, type ReportableChallenge,
 } from "@/db/reporting";
 import { etDay, resultLine, sideLabel } from "@/domain/reportForm";
 import { SiteNav } from "../SiteNav";
-import { confirmResult } from "./actions";
+import { confirmResult, disputeResult } from "./actions";
+import { QuickReportForm } from "./QuickReportForm";
 import { ReportForm } from "./ReportForm";
 
 export const dynamic = "force-dynamic";
@@ -16,13 +21,46 @@ const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dat
 const FORMAT = { singles: "Singles", tag: "Tag team", dual: "Dual" } as Record<string, string>;
 
 const versus = (c: ReportableChallenge) => `${sideLabel(c.side0)} vs ${sideLabel(c.side1)}`;
-const line = (p: PendingMatch) =>
+const line = (p: PendingMatch | PostedResult) =>
   resultLine(sideLabel(p.side0), sideLabel(p.side1), p.result, p.margin, p.forfeit);
+
+function MyResult({ r, viewer, now }: { r: PostedResult; viewer: string; now: string }) {
+  const canDispute = r.state === "posted" && r.reportedBy !== viewer && r.forfeit !== "missed_defense" && Date.parse(now) <= Date.parse(r.disputeBy);
+  return (
+    <article className="pending">
+      <p>
+        <strong>{line(r)}</strong>{" "}
+        {r.state === "disputed" && <span className="badge warn">Disputed</span>}
+        {r.state === "stands" && <span className="badge dim">Ruled: stands</span>}
+      </p>
+      <p className="meta">
+        {FORMAT[r.format] ?? r.format}{r.beltName ? ` · ${r.beltName} title` : ""} · played {day.format(new Date(r.playedAt))} · reported by {r.reportedByName}
+      </p>
+      {r.state === "disputed" && (
+        <p className="meta">{r.disputedByName} disputed it: “{r.disputeReason}” It stays posted until the Commissioner rules.</p>
+      )}
+      {canDispute && (
+        <details className="dispute">
+          <summary>Not right? Dispute it (until {day.format(new Date(r.disputeBy))})</summary>
+          <form action={disputeResult} className="reportform">
+            <input type="hidden" name="matchId" value={r.matchId} />
+            <label className="field">
+              <span>What is wrong?</span>
+              <textarea name="reason" required maxLength={500} />
+            </label>
+            <button type="submit" className="button danger">Send to the Commissioner</button>
+            <p className="meta">The result stays posted until the Commissioner rules.</p>
+          </form>
+        </details>
+      )}
+    </article>
+  );
+}
 
 export default async function ReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ challenge?: string; done?: string; confirmed?: string }>;
+  searchParams: Promise<{ challenge?: string; done?: string; confirmed?: string; disputed?: string; error?: string }>;
 }) {
   const viewer = await requireViewer();
   const sp = await searchParams;
@@ -39,16 +77,30 @@ export default async function ReportPage({
   }
 
   const db = getDb();
+  const now = new Date();
+  const postsAtOnce = rules.verification.mode === "post_then_dispute";
+  const disputeDays = postsAtOnce ? rules.verification.disputeDays : null;
   const challenges = getReportableChallenges(db, viewer.username, viewer.isCommissioner);
   const { needMe, waitingOnOthers } = getUnsettledMatches(db, viewer.username);
   const picked = challenges.find((c) => String(c.id) === sp.challenge);
+  const myResults = listPostedResults(db, { player: viewer.username, limit: 10 });
+  const players = listPlayers(db).map((p) => ({ username: p.username, displayName: p.displayName }));
+  const belts = getBoard(db, now).map((b) => ({ id: b.beltId, name: b.name, holders: b.vacant ? null : b.holders.map((h) => h.username) }));
 
   return (
     <main>
       {nav}
       <h2>Report a result</h2>
-      {sp.done && <p className="notice ok">Result sent. Points post once everyone in the match confirms it.</p>}
+      {sp.done && (
+        <p className="notice ok">
+          {postsAtOnce
+            ? <>Posted. It counts now. <Link href="/rankings">See the rankings</Link></>
+            : "Result sent. Points post once everyone in the match confirms it."}
+        </p>
+      )}
       {sp.confirmed && <p className="notice ok">Confirmed.</p>}
+      {sp.disputed && <p className="notice ok">Dispute sent. The result stays posted until the Commissioner rules.</p>}
+      {sp.error && <p className="notice error" role="alert">{sp.error}</p>}
 
       {needMe.length > 0 && (
         <section className="panel">
@@ -84,33 +136,51 @@ export default async function ReportPage({
               isTitle={picked.beltId !== null}
               today={etDay(Date.now())}
               minDate={etDay(picked.postedAt)}
+              disputeDays={disputeDays}
             />
-            <p><Link href="/report">← Pick a different match</Link></p>
+            <p><Link href="/report">← Report a different match</Link></p>
           </>
         ) : (
           <>
-            <h3>Which match?</h3>
-            {challenges.length === 0 ? (
-              <p className="meta">
-                You have no accepted challenges waiting for a result. A match needs an accepted challenge, with its Discourse post, before it can score.
-              </p>
+            {challenges.length > 0 && (
+              <>
+                <h3>From an accepted challenge</h3>
+                <ul className="pick">
+                  {challenges.map((c) => (
+                    <li key={c.id}>
+                      <Link href={`/report?challenge=${c.id}`}>
+                        <strong>{versus(c)}</strong>
+                        <span className="meta">
+                          {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {rules.requireChallenge ? (
+              challenges.length === 0 && (
+                <p className="meta">
+                  You have no accepted challenges waiting for a result. A match needs an accepted challenge, with its Discourse post, before it can score.
+                </p>
+              )
             ) : (
-              <ul className="pick">
-                {challenges.map((c) => (
-                  <li key={c.id}>
-                    <Link href={`/report?challenge=${c.id}`}>
-                      <strong>{versus(c)}</strong>
-                      <span className="meta">
-                        {FORMAT[c.format] ?? c.format}{c.beltName ? ` · ${c.beltName} title` : ""} · posted {day.format(new Date(c.postedAt))}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <h3>{challenges.length > 0 ? "Or any other match" : "Who did you play?"}</h3>
+                <QuickReportForm viewer={viewer.username} players={players} belts={belts} today={etDay(now)} disputeDays={rules.verification.disputeDays} />
+              </>
             )}
           </>
         )}
       </section>
+
+      {myResults.length > 0 && (
+        <section className="panel">
+          <h3>Your recent results</h3>
+          {myResults.map((r) => <MyResult key={r.matchId} r={r} viewer={viewer.username!} now={now.toISOString()} />)}
+        </section>
+      )}
 
       {waitingOnOthers.length > 0 && (
         <section className="panel">

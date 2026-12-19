@@ -1,5 +1,7 @@
 import { getDb } from "@/db/client";
 import { getBoard } from "@/db/queries";
+import { listPostedResults } from "@/db/reporting";
+import { resultLine, sideLabel } from "@/domain/reportForm";
 import { requireViewer } from "@/auth/server";
 import { SiteNav } from "./SiteNav";
 import { formatCountdown, type BeltCard } from "@/domain/board";
@@ -12,6 +14,8 @@ const fmtDate = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });
+
+const fmtDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium" });
 
 function Card({ card }: { card: BeltCard }) {
   const isWorld = card.beltId === "world";
@@ -50,6 +54,7 @@ function Card({ card }: { card: BeltCard }) {
 export default async function Home() {
   const viewer = await requireViewer();
   const board = getBoard(getDb());
+  const latest = listPostedResults(getDb(), { limit: 8 });
   const world = board.filter((c) => c.beltId === "world");
   const rest = board.filter((c) => c.beltId !== "world");
   return (
@@ -64,6 +69,23 @@ export default async function Home() {
       <section className="grid">
         {rest.map((c) => <Card key={c.beltId} card={c} />)}
       </section>
+      {latest.length > 0 && (
+        <section className="panel">
+          <h3>Latest results</h3>
+          <ul className="results">
+            {latest.map((r) => (
+              <li key={r.matchId}>
+                <strong>{resultLine(sideLabel(r.side0), sideLabel(r.side1), r.result, r.margin, r.forfeit === "forfeit" ? "forfeit" : null)}</strong>{" "}
+                {r.beltName && <span className="badge">{r.beltName} title</span>}{" "}
+                {r.state === "disputed" && <span className="badge warn">Disputed</span>}
+                <p className="meta">
+                  {fmtDay.format(new Date(r.playedAt))}{r.course ? ` at ${r.course}` : ""}{r.forfeit === "missed_defense" ? " · missed defense" : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { describe, expect, it } from "vitest";
 import { openDb } from "./client";
+import { useConfirmFlow } from "./testRules";
 import { confirmMatch, createChallenge, reportMatch, respondToChallenge } from "./matches";
 import { getChallengeToReport, getReportableChallenges, getUnsettledMatches } from "./reporting";
 import { players } from "./schema";
@@ -58,6 +59,7 @@ describe("reportable challenges", () => {
 });
 
 describe("unsettled matches", () => {
+  useConfirmFlow();
   it("splits what needs the viewer from what waits on others, and drops confirmed ones", () => {
     const { db, mk } = setup();
     const id = mk("https://x.test/1", ["a"], ["b"]);
