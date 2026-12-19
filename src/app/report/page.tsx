@@ -94,7 +94,9 @@ export default async function ReportPage({
   const challenges = getReportableChallenges(db, viewer.username, viewer.isCommissioner);
   const { needMe, waitingOnOthers } = getUnsettledMatches(db, viewer.username);
   const picked = challenges.find((c) => String(c.id) === sp.challenge);
-  const myResults = listPostedResults(db, { player: viewer.username, limit: 10 });
+  // The last 10 by date played, plus any older one still inside its dispute window.
+  const myResults = listPostedResults(db, { player: viewer.username, limit: 500 })
+    .filter((r, i) => i < 10 || (r.disputeBy !== null && r.disputeBy > now.toISOString()));
   const players = listActivePlayers(db).map((p) => ({ username: p.username, displayName: p.displayName }));
   // Only the reporter gets the Discourse text for the result he just posted.
   const done = myResults.find((r) => String(r.matchId) === sp.done && r.reportedBy === viewer.username);
