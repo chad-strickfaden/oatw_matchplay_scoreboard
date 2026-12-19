@@ -20,6 +20,20 @@ npm run typecheck
   (On an external macOS drive, macOS drops `._*` files that break drizzle-kit.
   Generate with `--out` on an internal disk and copy the result into `drizzle/`.)
 
+## Demo data (two mock seasons)
+
+`npm run db:demo` fills an empty database with two invented seasons for the sample players in
+`src/config/demoData.ts` (match volume and the month-by-month pace are set there too). Keep it in
+its own file, and start the server with the same two variables:
+
+```sh
+export OATW_DB_PATH=./data/demo.db OATW_STARTING_SINCE=2024-12-01T05:00:00Z
+npm run db:demo
+OATW_AUTH=fake OATW_BASE_URL=http://localhost:3000 npm run dev
+```
+
+Delete `data/demo.db*` to rebuild it. Never point this at the real database.
+
 ## Points engine
 
 `src/engine/` is pure and deterministic: `computeStandings({ config, asOf, players, matches,

@@ -138,7 +138,7 @@ export default async function RankingsPage({ searchParams }: { searchParams: Pro
       )}
 
       <footer className="notes">
-        <p>{view.secondaryNote}</p>
+        {view.secondaryNote && <p>{view.secondaryNote}</p>}
         <p>{view.resetNote}</p>
         <p>Ranks are league-wide, so they don&apos;t change when you filter by region.</p>
       </footer>

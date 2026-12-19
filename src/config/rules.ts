@@ -169,7 +169,8 @@ export const rules: RulesConfig = {
   beltPreset: "world_tag",
   startingChampions: "banana_republic",
   // The poll closed Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30).
-  startingChampionsSince: "2026-11-30T04:59:00Z",
+  // OATW_STARTING_SINCE moves it for the demo data, which starts two seasons back.
+  startingChampionsSince: process.env.OATW_STARTING_SINCE ?? "2026-11-30T04:59:00Z",
   worldDefense: {
     windowDays: 30,
     extensionChunkDays: 7,

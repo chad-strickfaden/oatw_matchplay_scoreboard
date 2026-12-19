@@ -1,5 +1,5 @@
 import { REGIONS, isRegion } from "@/config/regions";
-import type { Region, RulesConfig } from "@/config/rules";
+import { BELT_PRESETS, type Region, type RulesConfig } from "@/config/rules";
 import type { PlayerStanding, PointEntry, PointKind, Standings } from "@/engine/types";
 
 const LINE_LABELS: Record<PointKind, string> = {
@@ -70,7 +70,7 @@ export interface RankingsView {
   secondaryNote: string;
 }
 
-type Config = Pick<RulesConfig, "counting" | "resets" | "secondaryEligibleRanks">;
+type Config = Pick<RulesConfig, "counting" | "resets" | "secondaryEligibleRanks"> & Partial<Pick<RulesConfig, "beltPreset">>;
 
 export function countingNote(config: Pick<RulesConfig, "counting">): string {
   const c = config.counting;
@@ -120,6 +120,8 @@ export function buildRankingsView(args: {
   const region = isRegion(args.regionParam) ? args.regionParam : null;
   const name = (u: string) => args.displayNames.get(u) ?? u;
   const { from, to } = config.secondaryEligibleRanks;
+  // The Secondary highlight only means something while that belt is in play.
+  const secondaryInPlay = config.beltPreset === undefined || BELT_PRESETS[config.beltPreset].includes("secondary");
 
   // Someone who has never played is not ranked yet; a player whose points were reset still is.
   const neverPlayed = (p: PlayerStanding) => p.lastMatchAt === null;
@@ -134,7 +136,7 @@ export function buildRankingsView(args: {
     points: p.points,
     matches: p.matches,
     record: `${p.record.wins}-${p.record.losses}-${p.record.halved}`,
-    secondaryEligible: rank !== null && rank >= from && rank <= to,
+    secondaryEligible: secondaryInPlay && rank !== null && rank >= from && rank <= to,
     tieUnresolved: rank !== null && p.tieUnresolved,
     notRankedReason: rank !== null ? null : neverPlayed(p) ? "no_matches" : p.hidden ? "dormant" : "below_minimum",
     resetAt: p.resetAt,
@@ -161,6 +163,6 @@ export function buildRankingsView(args: {
     notRanked: shown.filter((r) => r.rank === null),
     countingNote: countingNote(config),
     resetNote: resetNote(config),
-    secondaryNote: `Ranks ${from} to ${to} are eligible for the Secondary belt.`,
+    secondaryNote: secondaryInPlay ? `Ranks ${from} to ${to} are eligible for the Secondary belt.` : "",
   };
 }
