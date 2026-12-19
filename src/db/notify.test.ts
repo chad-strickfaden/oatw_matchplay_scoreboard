@@ -4,9 +4,9 @@ import { COMMISSIONER } from "@/config/people";
 import { loadMailConfig } from "@/mail/tick";
 import { openDb, type Db } from "./client";
 import { createChallenge, disputeMatch, reportMatch, respondToChallenge, ruleOnDispute } from "./matches";
-import { flushOutbox, queueDefenseReminders, type Mailer } from "./notify";
-import { setOwnProfile } from "./profile";
-import { outbox } from "./schema";
+import { CONFIRM_KEY, flushOutbox, queueDefenseReminders, type Mailer } from "./notify";
+import { confirmOwnEmail, setOwnProfile } from "./profile";
+import { outbox, players } from "./schema";
 import { seedIfEmpty } from "./seedLib";
 import { decideSignup, signUp } from "./signups";
 
@@ -18,8 +18,14 @@ beforeEach(() => {
   migrate(db, { migrationsFolder: "./drizzle" });
   seedIfEmpty(db);
 });
-const mail = () => db.select().from(outbox).all();
-const email = (u: string) => setOwnProfile(db, { username: u, email: `${u}@example.com` });
+/** Notifications only; the confirmation emails are covered in profile.test.ts. */
+const mail = () => db.select().from(outbox).all().filter((m) => !m.dedupeKey?.startsWith(CONFIRM_KEY));
+const email = (u: string, address = `${u}@example.com`) => {
+  setOwnProfile(db, { username: u, email: address, now: new Date(now) });
+  const token = db.select().from(players).all().find((p) => p.username === u)!.emailToken!;
+  db.delete(outbox).run();
+  confirmOwnEmail(db, { username: u, token });
+};
 const challenge = () => createChallenge(db, { postedAt: now, format: "singles", side0: [A], side1: [B], createdBy: A, now });
 
 describe("email notifications", () => {
@@ -105,10 +111,15 @@ describe("sending", () => {
     expect(sentTo[0]!.text).toContain("clear it at https://oatw.example/profile");
   });
 
-  it("uses the player's address at sending time, and drops mail once he clears it", async () => {
+  it("uses the player's confirmed address at sending time, and drops mail once he clears it", async () => {
     email(B);
     challenge();
-    setOwnProfile(db, { username: B, email: "new@example.com" });
+    setOwnProfile(db, { username: B, email: "new@example.com", now: new Date(now) });
+    await flushOutbox(db, ok, { baseUrl: "https://x", now: new Date(now) });
+    // Only the confirmation link goes to an unconfirmed address; the challenge waits for it.
+    expect(sentTo.map((m) => m.subject)).toEqual(["Confirm your email address for OATW match play"]);
+    sentTo.length = 0;
+    confirmOwnEmail(db, { username: B, token: db.select().from(players).all().find((p) => p.username === B)!.emailToken! });
     await flushOutbox(db, ok, { baseUrl: "https://x", now: new Date(now) });
     expect(sentTo.map((m) => m.to)).toEqual(["new@example.com"]);
     createChallenge(db, { postedAt: now, format: "singles", side0: ["wreckhockey"], side1: [B], createdBy: "wreckhockey", now });

@@ -22,6 +22,10 @@ export const players = sqliteTable("players", {
   theme: text("theme"),
   /** Where the player wants notifications sent. His own to set; null until he enters one. */
   email: text("email"),
+  /** Set when he opens the link emailed to `email`. Notifications only go to a confirmed address. */
+  emailConfirmedAt: text("email_confirmed_at"),
+  /** The secret in that link. Null once used, or when there is no address. */
+  emailToken: text("email_token"),
 });
 
 export const belts = sqliteTable("belts", {
