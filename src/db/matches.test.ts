@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { beforeEach, describe, expect, it } from "vitest";
+import { draftRules } from "@/config/rules";
 import { toRankSnapshot } from "@/engine/points";
 import { openDb, type Db } from "./client";
 import { getStandings, loadEngineInput, saveRankSnapshot } from "./engineData";
@@ -117,10 +118,11 @@ describe("reporting and confirming", () => {
   });
 
   it("title matches need a scorecard photo; tag belts need tag matches", () => {
-    const c = accepted({ beltId: "open" });
-    expect(err(() => reportMatch(db, report(c, { beltId: "open" })))).toMatch(/scorecard/);
-    expect(() => reportMatch(db, report(c, { beltId: "open", scorecardPath: "cards/1.jpg" }))).not.toThrow();
-    expect(err(() => reportMatch(db, report(c, { beltId: "tag_best_ball", scorecardPath: "x.jpg" })))).toMatch(/Tag belts/);
+    const side = { side0: ["methridge"], side1: ["wreckhockey"] };
+    const c = accepted({ beltId: "world", ...side });
+    expect(err(() => reportMatch(db, report(c, { beltId: "world", ...side })))).toMatch(/scorecard/);
+    expect(() => reportMatch(db, report(c, { beltId: "world", scorecardPath: "cards/1.jpg", ...side }))).not.toThrow();
+    expect(err(() => reportMatch(db, report(c, { beltId: "tag", scorecardPath: "x.jpg" })))).toMatch(/Tag belts/);
   });
 
   it("only the Commissioner can record a missed defense, and it needs no confirmation", () => {
@@ -144,7 +146,7 @@ describe("Commissioner actions are audited", () => {
     confirmMatch(db, { matchId: id, by: "cussingmussel", now: "2027-01-06T00:00:00Z" });
     expect(err(() => voidMatch(db, { matchId: id, actor: "methridge", reason: "x", now: "2027-01-07T00:00:00Z" }))).toMatch(/Commissioner/);
     expect(err(() => voidMatch(db, { matchId: id, actor: "strickfaden", reason: " ", now: "2027-01-07T00:00:00Z" }))).toMatch(/reason/);
-    expect(getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).players.find((p) => p.username === "methridge")?.points).toBe(3);
+    expect(getStandings(db, { asOf: "2027-02-01T00:00:00Z" }).players.find((p) => p.username === "methridge")?.points).toBe(2);
 
     voidMatch(db, { matchId: id, actor: "strickfaden", reason: "wrong course", now: "2027-01-07T00:00:00Z" });
     expect(matchRow(id)).toMatchObject({ voidedBy: "strickfaden", voidReason: "wrong course" });
@@ -162,7 +164,7 @@ describe("Commissioner actions are audited", () => {
     forceConfirmMatch(db, { matchId: id, actor: "strickfaden", reason: "opponent unresponsive", now: "2027-01-09T00:00:00Z" });
     expect(matchRow(id)).toMatchObject({ forceConfirmedBy: "strickfaden" });
     const s = getStandings(db, { asOf: "2027-02-01T00:00:00Z" });
-    expect(s.players.find((p) => p.username === "methridge")?.points).toBe(3);
+    expect(s.players.find((p) => p.username === "methridge")?.points).toBe(2);
     expect(log().map((a) => a.action)).toEqual(["force_confirm_match"]);
     expect(err(() => forceConfirmMatch(db, { matchId: id, actor: "strickfaden", reason: "r", now: "2027-01-10T00:00:00Z" }))).toMatch(/already confirmed/);
   });
@@ -178,6 +180,7 @@ describe("Commissioner actions are audited", () => {
 });
 
 describe("feeding the points engine", () => {
+  // Scored under the pre-poll draft rules, which exercise bonuses, resets and missed-defense points.
   const confirmed = (c: number, o: Partial<NewMatch> = {}) => {
     const id = reportMatch(db, report(c, o));
     confirmMatch(db, { matchId: id, by: (o.side1 ?? ["cussingmussel"])[0]!, now: "2027-01-06T00:00:00Z" });
@@ -188,7 +191,7 @@ describe("feeding the points engine", () => {
 
   it("scores a confirmed match", () => {
     confirmed(accepted());
-    const s = getStandings(db, { asOf });
+    const s = getStandings(db, { asOf, config: draftRules });
     expect([pts(s, "methridge"), pts(s, "cussingmussel")]).toEqual([3, 1]);
   });
 
@@ -196,7 +199,7 @@ describe("feeding the points engine", () => {
     const side = { side0: ["methridge"], side1: ["wreckhockey"] };
     const c = accepted({ beltId: "world", ...side });
     confirmed(c, { beltId: "world", scorecardPath: "cards/1.jpg", ...side });
-    const s = getStandings(db, { asOf });
+    const s = getStandings(db, { asOf, config: draftRules });
     expect(s.holders.world).toEqual(["methridge"]);
     expect(pts(s, "methridge")).toBe(3 + 3);
     expect(pts(s, "wreckhockey")).toBe(0); // lost the World belt: reset
@@ -212,7 +215,7 @@ describe("feeding the points engine", () => {
     expect(input.vacates).toEqual([{ id: "1", at: "2027-01-03T00:00:00Z", belt: "world", players: ["wreckhockey"] }]);
     expect(input.players.find((p) => p.username === "spicychimis")?.region).toBeNull();
     confirmed(accepted());
-    const s = getStandings(db, { asOf });
+    const s = getStandings(db, { asOf, config: draftRules });
     expect(pts(s, "methridge")).toBe(3 + 1); // cross-region
     expect(s.holders.world).toBeUndefined();
   });
@@ -227,7 +230,7 @@ describe("feeding the points engine", () => {
       format: "singles", beltId: "world", playedAt: "2027-02-01T00:00:00Z", result: "side1", forfeit: "missed_defense",
       side0: ["wreckhockey"], side1: ["methridge"], reportedBy: "strickfaden", now: "2027-02-01T00:00:00Z",
     });
-    const s = getStandings(db, { asOf });
+    const s = getStandings(db, { asOf, config: draftRules });
     expect(s.holders.world).toEqual(["methridge"]);
     expect(pts(s, "methridge")).toBe(3 + 3);
   });
@@ -236,7 +239,7 @@ describe("feeding the points engine", () => {
     saveRankSnapshot(db, { takenAt: "2027-01-04T00:00:00Z", ranks: { cussingmussel: 1, methridge: 12 } });
     saveRankSnapshot(db, { takenAt: "2027-01-04T00:00:00Z", ranks: { cussingmussel: 1, methridge: 12 } }); // idempotent
     confirmed(accepted()); // confirmed 2027-01-06: opponent rank 1, winner best rank 12 => 11 spots => +2
-    const s = getStandings(db, { asOf });
+    const s = getStandings(db, { asOf, config: draftRules });
     expect(pts(s, "methridge")).toBe(3 + 2);
     expect(loadEngineInput(db, { asOf }).rankSnapshots).toHaveLength(1);
     expect(toRankSnapshot(s).ranks).toMatchObject({ methridge: 1 });
@@ -251,13 +254,15 @@ describe("title challenge rules", () => {
   it("a title challenge must go to the holder; a vacant belt can be challenged by anyone", () => {
     expect(err(() => createChallenge(db, title({ side1: ["cussingmussel"] })))).toMatch(/held by @wreckhockey/);
     expect(createChallenge(db, title())).toBeGreaterThan(0);
-    expect(createChallenge(db, challenge({ beltId: "secondary", now: NOW }))).toBeGreaterThan(0);
+    expect(err(() => createChallenge(db, challenge({ beltId: "secondary", now: NOW })))).toMatch(/not in play/);
+    vacateBelt(db, { belt: "world", actor: "strickfaden", now: NOW });
+    expect(createChallenge(db, challenge({ beltId: "world", now: "2027-01-02T12:00:00Z" }))).toBeGreaterThan(0);
   });
 
   it("matches belts to formats", () => {
-    expect(err(() => createChallenge(db, challenge({ beltId: "tag_best_ball", now: NOW })))).toMatch(/tag matches/);
+    expect(err(() => createChallenge(db, challenge({ beltId: "tag", now: NOW })))).toMatch(/tag matches/);
     expect(err(() => createChallenge(db, challenge({
-      beltId: "tag_best_ball", format: "tag", now: NOW,
+      beltId: "tag", format: "tag", now: NOW,
       side0: ["methridge", "cussingmussel"], side1: ["spicychimis", "strickfaden"],
     })))).toMatch(/held by @AZacOfAllTrades and @wreckhockey/);
     expect(err(() => createChallenge(db, challenge({ beltId: "world", format: "dual", now: NOW, side0: ["methridge", "cussingmussel"], side1: ["wreckhockey", "AZacOfAllTrades"] }))))
@@ -279,6 +284,19 @@ describe("title challenge rules", () => {
     expect(err(again)).toMatch(/another challenger must face them first/);
     loseTo("cussingmussel", "2027-01-08");
     expect(again()).toBeGreaterThan(0);
+  });
+});
+
+describe("declining rule (top 10 can't decline)", () => {
+  it("a ranked top-10 player must accept; an unranked player may still decline", () => {
+    const m = reportMatch(db, report(accepted()));
+    confirmMatch(db, { matchId: m, by: "cussingmussel", now: "2027-01-06T00:00:00Z" });
+    const now = "2027-01-10T12:00:00Z";
+    const ranked = createChallenge(db, challenge({ side0: ["spicychimis"], side1: ["methridge"], createdBy: "spicychimis" }));
+    expect(err(() => respondToChallenge(db, { challengeId: ranked, by: "methridge", response: "declined", now }))).toMatch(/top 10 can't decline/);
+    respondToChallenge(db, { challengeId: ranked, by: "methridge", response: "accepted", now });
+    const unranked = createChallenge(db, challenge({ side0: ["methridge"], side1: ["strickfaden"] }));
+    expect(() => respondToChallenge(db, { challengeId: unranked, by: "strickfaden", response: "declined", now })).not.toThrow();
   });
 });
 
@@ -355,9 +373,9 @@ describe("Commissioner tools", () => {
 
   it("vacating uses the actual holders and leaves the belt vacant", () => {
     expect(err(() => vacateBelt(db, { belt: "secondary", actor: "strickfaden", now: NOW }))).toMatch(/already vacant/);
-    vacateBelt(db, { belt: "tag_best_ball", reason: "retired", actor: "strickfaden", now: NOW });
+    vacateBelt(db, { belt: "tag", reason: "retired", actor: "strickfaden", now: NOW });
     const s = getStandings(db, { asOf: "2027-01-11T00:00:00Z" });
-    expect(s.holders.tag_best_ball).toBeUndefined();
+    expect(s.holders.tag).toBeUndefined();
     const a = auditRows().at(-1)!;
     expect(a.action).toBe("record_vacate");
     expect(JSON.parse(a.detail!).players.sort()).toEqual(["AZacOfAllTrades", "wreckhockey"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rules, type RulesConfig } from "@/config/rules";
+import { draftRules as rules, type RulesConfig } from "@/config/rules";
 import { computeStandings, toRankSnapshot } from "./points";
 import { DAY_MS } from "./time";
 import type { BeltHolding, EngineMatch, PlayerInfo, RankSnapshot, Standings, Vacate } from "./types";
@@ -173,12 +173,12 @@ describe("resets", () => {
   it("tag belts reset both partners only under every_belt", () => {
     const tag = (c: RulesConfig) =>
       run(
-        [{ ...mk("1", 5, "a", "c", "b", title("tag_best_ball")), format: "tag", sides: [["a", "b"], ["c", "d"]] }],
-        { config: c, holders: [{ belt: "tag_best_ball", holders: ["a", "b"] }] },
+        [{ ...mk("1", 5, "a", "c", "b", title("tag")), format: "tag", sides: [["a", "b"], ["c", "d"]] }],
+        { config: c, holders: [{ belt: "tag", holders: ["a", "b"] }] },
       );
     const normal = tag(rules);
     expect(pts(normal, "a")).toBe(1);
-    expect(normal.holders.tag_best_ball).toEqual(["c", "d"]);
+    expect(normal.holders.tag).toEqual(["c", "d"]);
     expect(pts(normal, "c")).toBe(3 + 3);
     expect(pts(tag(cfg({ resets: "every_belt" })), "a")).toBe(0);
   });
@@ -517,8 +517,8 @@ describe("reign history", () => {
 
   it("tag belts track both partners", () => {
     const s = run(
-      [{ ...mk("1", 1, "a", "c", "b", title("tag_best_ball")), format: "tag", sides: [["a", "b"], ["c", "d"]] }],
-      { holders: [{ belt: "tag_best_ball", holders: ["a", "b"] }] },
+      [{ ...mk("1", 1, "a", "c", "b", title("tag")), format: "tag", sides: [["a", "b"], ["c", "d"]] }],
+      { holders: [{ belt: "tag", holders: ["a", "b"] }] },
     );
     expect(s.reigns.map((r) => [r.holders, r.endedAt === null])).toEqual([[["a", "b"], false], [["c", "d"], true]]);
   });

@@ -133,6 +133,25 @@ export function createChallenge(db: Db, c: NewChallenge): number {
   });
 }
 
+/** Why the declining rule stops this player from declining, or null when they may decline. */
+function declineBlockedReason(db: Db, challengeId: number, by: string, now: string): string | null {
+  const { mode, topN, spotsBelow } = rules.declining;
+  if (mode === "optional") return null;
+  const rankOf = new Map(getStandings(db, { asOf: now }).players.map((p) => [p.username, p.rank]));
+  const mine = rankOf.get(by) ?? null;
+  if (mine === null) return null;
+  if (mode === "top_n_cannot_decline") {
+    return mine <= topN ? `You are ranked #${mine}. The top ${topN} can't decline a challenge` : null;
+  }
+  const challengers = db.select().from(challengePlayers)
+    .where(and(eq(challengePlayers.challengeId, challengeId), eq(challengePlayers.side, 0))).all();
+  const near = challengers.some((c) => {
+    const theirs = rankOf.get(c.username) ?? null;
+    return theirs !== null && theirs > mine && theirs - mine <= spotsBelow;
+  });
+  return near ? `You can't decline a challenger ranked within ${spotsBelow} spots below you` : null;
+}
+
 /** The challenged side accepts or declines. Only an open challenge can be answered. */
 export function respondToChallenge(
   db: Db,
@@ -150,6 +169,8 @@ export function respondToChallenge(
       .map((r) => r.username);
     if (!challenged.includes(args.by)) throw new RuleError("Only the challenged side can respond");
     if (args.response === "declined") {
+      const blocked = declineBlockedReason(db, ch.id, args.by, iso(args.now));
+      if (blocked) throw new RuleError(blocked);
       const { declines, windowDays } = rules.antiGaming.duckingLimit;
       const since = new Date(new Date(iso(args.now)).getTime() - windowDays * 24 * 60 * 60 * 1000).toISOString();
       // The database does not record which partner declined, so a tag decline counts for the whole side.

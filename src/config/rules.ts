@@ -3,24 +3,22 @@
  * never hard-coded in logic. A rule change is an edit to this file, a bump of
  * `version`, an entry in rules.CHANGELOG.md and a test update.
  *
- * Only the settings the belt board needs exist so far. The points engine
- * will add its own sections (points table, counting, resets, anti-gaming).
  */
 
 export type BeltId =
   | "world"
   | "secondary"
   | "open"
-  | "tag_best_ball"
-  | "tag_alt_shot";
+  /** One tag team belt. The challengers pick best ball or alternate shot. */
+  | "tag";
 
 export type BeltPreset = "world_only" | "world_tag" | "world_secondary_tag" | "full";
 
 export const BELT_PRESETS: Record<BeltPreset, readonly BeltId[]> = {
   world_only: ["world"],
-  world_tag: ["world", "tag_best_ball", "tag_alt_shot"],
-  world_secondary_tag: ["world", "secondary", "tag_best_ball", "tag_alt_shot"],
-  full: ["world", "secondary", "open", "tag_best_ball", "tag_alt_shot"],
+  world_tag: ["world", "tag"],
+  world_secondary_tag: ["world", "secondary", "tag"],
+  full: ["world", "secondary", "open", "tag"],
 };
 
 export type StartingChampions = "banana_republic" | "last_bracket_champ";
@@ -50,7 +48,7 @@ export interface PointsTable {
 }
 
 export const POINTS_PRESETS: Record<PointsPreset, PointsTable> = {
-  // Option A (draft default)
+  // Option A
   upset_bonuses: {
     win: 3, halved: 1.5, loss: 1,
     upsetPerSpots: 5, upsetCap: 3,
@@ -68,7 +66,7 @@ export const POINTS_PRESETS: Record<PointsPreset, PointsTable> = {
     crossRegion: 0,
     beatChamp: 3, winAsChamp: 4,
   },
-  // Option C: win 2, tie 1, loss 0
+  // Option C (poll winner): win 2, tie 1, loss 0
   classic: {
     win: 2, halved: 1, loss: 0,
     upsetPerSpots: null, upsetCap: 0,
@@ -83,13 +81,17 @@ export type CountingMode = "expire" | "best_n" | "per_match_min" | "last_n";
 export type ResetMode = "world_secondary" | "every_belt" | "none";
 /** free_extension_then_loss is a scheduling decision; the engine scores it as a loss. */
 export type MissedDefense = "loss" | "strip" | "free_extension_then_loss";
+/** Who may decline a posted challenge. */
+export type DecliningMode = "optional" | "within_spots_below" | "top_n_cannot_decline";
+/** What happens when a title match is halved. Every mode ends with the champ keeping the belt on a tie. */
+export type HalvedTitleMode = "champ_retains" | "sudden_death" | "replay" | "extra_holes_else_retain";
 export type Tiebreaker = "wins" | "head_to_head" | "most_recent_win";
 
 export interface RulesConfig {
   version: number;
   beltPreset: BeltPreset;
   startingChampions: StartingChampions;
-  /** When the starting champions' reigns begin (UTC ISO). Placeholder until the poll closes. */
+  /** When the starting champions' reigns begin (UTC ISO). */
   startingChampionsSince: string;
   worldDefense: {
     /** Days between required World title defenses. */
@@ -112,6 +114,14 @@ export interface RulesConfig {
   /** A halved title match where the champ retains counts as a successful defense. */
   halvedTitleCountsAsDefense: boolean;
   missedDefense: MissedDefense;
+  halvedTitle: HalvedTitleMode;
+  declining: {
+    mode: DecliningMode;
+    /** within_spots_below: can't decline a challenger ranked this many spots or fewer below you. */
+    spotsBelow: number;
+    /** top_n_cannot_decline: players ranked this high or better can't decline anyone. */
+    topN: number;
+  };
 
   counting: {
     mode: CountingMode;
@@ -145,25 +155,27 @@ export interface RulesConfig {
 }
 
 export const rules: RulesConfig = {
-  version: 4,
-  beltPreset: "full",
+  version: 5,
+  beltPreset: "world_tag",
   startingChampions: "banana_republic",
-  // Poll closes Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30). Placeholder.
+  // The poll closed Sun Nov 29, 2026 11:59 PM ET (= 04:59 UTC Nov 30).
   startingChampionsSince: "2026-11-30T04:59:00Z",
   worldDefense: {
     windowDays: 30,
     extensionChunkDays: 7,
     extensionCapDays: 21,
   },
-  pointsPreset: "upset_bonuses",
+  pointsPreset: "classic",
   dualMultiplier: 1.5,
   champBelts: ["world"],
   beltBonusExcludedBelts: ["open"],
-  defenseBonusBelts: ["world", "secondary", "tag_best_ball", "tag_alt_shot"],
+  defenseBonusBelts: ["world", "secondary", "tag"],
   halvedTitleCountsAsDefense: true,
-  missedDefense: "loss",
+  missedDefense: "strip",
+  halvedTitle: "extra_holes_else_retain",
+  declining: { mode: "top_n_cannot_decline", spotsBelow: 5, topN: 10 },
   counting: { mode: "expire", expireMonths: 10, bestN: 12, minMatches: 6, lastN: 10 },
-  resets: "world_secondary",
+  resets: "none",
   antiGaming: {
     repeatOpponent: { limit: 2, windowDays: 90 },
     monthlyLossCap: 4,
@@ -193,3 +205,16 @@ export function resetBelts(config: RulesConfig = rules): readonly BeltId[] {
 export function activeBelts(config: RulesConfig = rules): readonly BeltId[] {
   return BELT_PRESETS[config.beltPreset];
 }
+
+/**
+ * The draft defaults from before the poll (v4 values). Tests of the alternative rules build on
+ * this, so a rule change in `rules` does not rewrite them.
+ */
+export const draftRules: RulesConfig = {
+  ...rules,
+  beltPreset: "full",
+  pointsPreset: "upset_bonuses",
+  missedDefense: "loss",
+  resets: "world_secondary",
+  declining: { mode: "optional", spotsBelow: 5, topN: 10 },
+};

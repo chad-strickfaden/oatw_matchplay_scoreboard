@@ -11,16 +11,14 @@ function freshDb() {
 }
 
 describe("seed + board", () => {
-  it("seeds Banana Republic champions and leaves other belts vacant", () => {
+  it("seeds Banana Republic champions and shows only the World and Tag belts", () => {
     const db = freshDb();
     seedIfEmpty(db);
     const board = getBoard(db, new Date("2026-12-10T00:00:00Z"));
     const by = Object.fromEntries(board.map((c) => [c.beltId, c]));
     expect(by.world?.holders.map((h) => h.username)).toEqual(["wreckhockey"]);
-    expect(by.tag_best_ball?.holders.map((h) => h.username).sort()).toEqual(["AZacOfAllTrades", "wreckhockey"]);
-    expect(by.secondary?.vacant).toBe(true);
-    expect(by.open?.vacant).toBe(true);
-    expect(by.tag_alt_shot?.vacant).toBe(true);
+    expect(by.tag?.holders.map((h) => h.username).sort()).toEqual(["AZacOfAllTrades", "wreckhockey"]);
+    expect(board.map((c) => c.beltId)).toEqual(["world", "tag"]);
     expect(by.world?.daysHeld).toBe(9);
   });
 

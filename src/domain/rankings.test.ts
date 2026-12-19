@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rules, type RulesConfig } from "@/config/rules";
+import { draftRules as rules, type RulesConfig } from "@/config/rules";
 import { computeStandings } from "@/engine/points";
 import type { EngineMatch, PlayerInfo } from "@/engine/types";
 import { buildRankingsView, countingNote, formatPoints } from "./rankings";

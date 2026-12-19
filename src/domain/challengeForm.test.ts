@@ -3,7 +3,7 @@ import { parseChallengeFields, type ChallengeContext, type ChallengeFields } fro
 
 const ctx = (o: Partial<ChallengeContext> = {}): ChallengeContext => ({
   viewer: "me",
-  belts: { world: ["champ"], secondary: undefined, tag_best_ball: ["x", "y"] },
+  belts: { world: ["champ"], secondary: undefined, tag: ["x", "y"] },
   nowMs: Date.parse("2026-12-10T15:00:00Z"),
   today: "2026-12-10",
   ...o,
@@ -24,7 +24,7 @@ describe("parseChallengeFields", () => {
   it("targets the holder of a belt whatever the browser sent, and fixes the format", () => {
     const r = parseChallengeFields(f({ belt: "world", format: "dual", opp1: "someone-else" }), ctx());
     expect(r).toMatchObject({ ok: true, value: { beltId: "world", format: "singles", side1: ["champ"] } });
-    const tag = parseChallengeFields(f({ belt: "tag_best_ball", partner: "pal" }), ctx());
+    const tag = parseChallengeFields(f({ belt: "tag", partner: "pal" }), ctx());
     expect(tag).toMatchObject({ ok: true, value: { format: "tag", side0: ["me", "pal"], side1: ["x", "y"] } });
   });
 
