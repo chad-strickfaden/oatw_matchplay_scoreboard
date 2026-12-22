@@ -36,7 +36,7 @@ export function Masthead({ title, tag, big, children }: { title: string; tag?: R
   );
 }
 
-type Page = "belts" | "rankings" | "challenges" | "report" | "commissioner" | "profile" | "none";
+type Page = "belts" | "rankings" | "challenges" | "report" | "commissioner" | "profile" | "help" | "none";
 
 /** Top band: where you are, and who you are when login is on. */
 export function SiteNav({ current, viewer, title, tag, big }: { current: Page; viewer: Viewer; title: string; tag?: ReactNode; big?: boolean }) {
@@ -52,6 +52,7 @@ export function SiteNav({ current, viewer, title, tag, big }: { current: Page; v
           Challenges{waiting > 0 && <span className="badge warn navcount" title="Challenges waiting on your answer">{waiting}</span>}
         </Link>
         <Link href="/report" aria-current={current === "report" ? "page" : undefined}>Report</Link>
+        <Link href="/help" aria-current={current === "help" ? "page" : undefined}>Help</Link>
         {viewer.isCommissioner && (
           <Link href="/commissioner" aria-current={current === "commissioner" ? "page" : undefined}>
             Commissioner{signups > 0 && <span className="badge warn navcount" title="Sign-ups waiting for your approval">{signups}</span>}
@@ -73,6 +74,9 @@ export function SiteNav({ current, viewer, title, tag, big }: { current: Page; v
     </Masthead>
     {authConfig().demoPasscode && <p className="notice" role="note"><strong>Demo.</strong> Every match, result and ranking here is made up for testing. Nothing you do here counts, and no email is sent.</p>}
     {viewer.status && viewer.status !== "approved" && <p className="notice" role="status">{NOT_PLAYING[viewer.status]}</p>}
+    {current !== "help" && current !== "commissioner" && current !== "none" && (
+      <p className="meta"><Link href={`/help/${({ belts: "belts-rankings", rankings: "belts-rankings", challenges: "challenge", report: "report", profile: "profile" })[current]}`}>Need a hand? Walk me through this →</Link></p>
+    )}
     </>
   );
 }

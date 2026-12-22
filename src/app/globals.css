@@ -32,6 +32,9 @@
   }
 }
 * { box-sizing: border-box; }
+.help-steps { padding-left: 1.5rem; max-width: 70ch; }
+.help-steps li { padding-left: .4rem; margin-bottom: 1.2rem; }
+.help-steps li::marker { font-weight: 700; color: var(--acc); }
 html { font-size: 118%; overflow-x: clip; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-weight: 500; line-height: 1.35; }
 strong, b { font-weight: 700; }
